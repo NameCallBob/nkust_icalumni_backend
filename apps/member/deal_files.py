@@ -9,7 +9,7 @@ from django.db import IntegrityError, transaction
 from apps.private.models import Private
 from apps.notice.email import email
 import string
-import random
+import secrets
 from datetime import datetime
 import pytz
 
@@ -74,7 +74,7 @@ class ConfirmAndCreateAccountsView(APIView):
         def generate_random_password(length=8):
             """生成隨機密碼"""
             characters = string.ascii_letters + string.digits
-            return ''.join(random.choice(characters) for _ in range(length))
+            return ''.join(secrets.choice(characters) for _ in range(length))
 
         from django.core.validators import validate_email as dj_validate_email
         from django.core.exceptions import ValidationError as DjValidationError
