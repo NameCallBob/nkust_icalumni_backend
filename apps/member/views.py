@@ -23,7 +23,7 @@ from django.shortcuts import get_object_or_404
 
 from IC_alumni.permission.admin import IsAdminOrReadOnly
 
-import random ; import string
+import secrets ; import string
 # jwt
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
@@ -449,7 +449,7 @@ class MemberAdminViewSet(viewsets.ViewSet):
         def generate_random_password(length=8):
             """生成8位隨機密碼"""
             characters = string.ascii_letters + string.digits
-            return ''.join(random.choice(characters) for _ in range(length))
+            return ''.join(secrets.choice(characters) for _ in range(length))
 
         user_email = request.data.get("email")
         user_type = request.data.get("is_superuser")
