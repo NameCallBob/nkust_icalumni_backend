@@ -6,6 +6,9 @@ from apps.company.models import Company
 from apps.deal_base64 import Base64ImageField
 from apps.private.models import Private
 
+import logging
+logger = logging.getLogger(__name__)
+
 class ContactSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contact
@@ -128,8 +131,9 @@ class RecruitSerializer(serializers.ModelSerializer):
             return recruit
         except ValidationError as ve:
             raise ve
-        except Exception as e:
-            raise ValidationError({"error": f"發生未預期的錯誤: {str(e)}"})
+        except Exception:
+            logger.exception("建立/更新招聘資料時發生未預期錯誤")
+            raise ValidationError({"error": "發生未預期的錯誤，請稍後再試"})
 
     def update(self, instance, validated_data):
         user = self.context['request'].user
@@ -176,8 +180,9 @@ class RecruitSerializer(serializers.ModelSerializer):
             return instance
         except ValidationError as ve:
             raise ve
-        except Exception as e:
-            raise ValidationError({"error": f"發生未預期的錯誤: {str(e)}"})
+        except Exception:
+            logger.exception("建立/更新招聘資料時發生未預期錯誤")
+            raise ValidationError({"error": "發生未預期的錯誤，請稍後再試"})
 
 
 class CompanySerializer(serializers.ModelSerializer):

@@ -5,6 +5,10 @@ from rest_framework.permissions import BasePermission
 from apps.private.models import Private
 from apps.private.serializer import PrivateSerializer
 from django.db.models import Q
+import logging
+from utils.errors import error_response, validation_error_response
+
+logger = logging.getLogger(__name__)
 
 from rest_framework.pagination import PageNumberPagination
 
@@ -49,42 +53,42 @@ class PrivateViewSet(viewsets.ViewSet):
     def get_account(self, request):
         id = request.query_params.get('id')
         if not id:
-            return Response({"detail": "請提供 id 作為查詢參數。"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 id 作為查詢參數', status.HTTP_400_BAD_REQUEST)
         try:
             private_user = Private.objects.get(id = id)
             serializer = PrivateSerializer(private_user)
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Private.DoesNotExist:
-            return Response({"detail": "找不到對應的使用者。"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
 
     # 更新現有的 Private
     @action(detail=False, methods=['put'], url_path='update')
     def update_private(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({"detail": "請提供 email 作為更新參數。"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 id 作為更新參數', status.HTTP_400_BAD_REQUEST)
         try:
             private_user = Private.objects.get(id = id)
             serializer = PrivateSerializer(private_user, data=request.data, partial=True)
             if serializer.is_valid():
                 serializer.save()
                 return Response(serializer.data, status=status.HTTP_200_OK)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
         except Private.DoesNotExist:
-            return Response({"detail": "找不到對應的使用者。"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
 
     # 刪除指定的 Private
     @action(detail=False, methods=['delete'], url_path='delete')
     def remove(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({"detail": "請提供 id 作為刪除參數。"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 id 作為刪除參數', status.HTTP_400_BAD_REQUEST)
         try:
             private_user = Private.objects.get(id=id)
             private_user.delete()
             return Response({"detail": f"已成功刪除 id 為 {id} 的使用者。"}, status=status.HTTP_204_NO_CONTENT)
         except Private.DoesNotExist:
-            return Response({"detail": "找不到對應的使用者。"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
 
     # 單一條件查詢
     @action(detail=False, methods=['get'], url_path='filter')
@@ -102,7 +106,7 @@ class PrivateViewSet(viewsets.ViewSet):
     def search_private(self, request):
         query = request.query_params.get('query')
         if not query:
-            return Response({"detail": "請提供 query 作為搜尋參數。"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 query 作為搜尋參數', status.HTTP_400_BAD_REQUEST)
         private_users = Private.objects.filter(
             Q(email__icontains=query) |
             Q(is_active__icontains=query) |
@@ -117,22 +121,22 @@ class PrivateViewSet(viewsets.ViewSet):
     def toggle_active(self, request):
         email = request.data.get('email')
         if not email:
-            return Response({"detail": "請提供 email 作為參數。"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 email 作為參數', status.HTTP_400_BAD_REQUEST)
         try:
             private_user = Private.objects.get(email=email)
             private_user.is_active = not private_user.is_active
             private_user.save()
             status_msg = "啟用" if private_user.is_active else "停用"
-            return Response({"detail": f"帳號已{status_msg}。"}, status=status.HTTP_200_OK)
+            return Response({"detail": f"帳號已{status_msg}", "message": f"帳號已{status_msg}"}, status=status.HTTP_200_OK)
         except Private.DoesNotExist:
-            return Response({"detail": "找不到對應的使用者。"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
 
     # 帳號權限調整
     @action(detail=False, methods=['post'], url_path='adjust-account')
     def adjust_account(self, request):
         email = request.data.get('email')
         if not email:
-            return Response({"detail": "請提供 email 作為參數。"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 email 作為參數', status.HTTP_400_BAD_REQUEST)
         try:
             private_user = Private.objects.get(email=email)
             is_staff = request.data.get('is_staff')
@@ -146,7 +150,7 @@ class PrivateViewSet(viewsets.ViewSet):
             private_user.save()
             return Response({"detail": "帳號權限已更新。"}, status=status.HTTP_200_OK)
         except Private.DoesNotExist:
-            return Response({"detail": "找不到對應的使用者。"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=['patch'])
     def update_password(self, request):
@@ -161,8 +165,9 @@ class PrivateViewSet(viewsets.ViewSet):
             ob.set_password(password)  # Properly set the hashed password
             ob.save()  # Save the private object
 
-            return Response({'status': 'password updated'}, status=status.HTTP_200_OK)
+            return Response({'status': 'password updated', 'message': '密碼已更新'}, status=status.HTTP_200_OK)
         except Private.DoesNotExist:
-            return Response({"message": "未知使用者"}, status=404)
-        except Exception as e:
-            return Response({"message": f"未知錯誤: {e}"}, status=500)
+            return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
+        except Exception:
+            logger.exception('update_password failed')
+            return error_response('SERVER_ERROR', '伺服器發生錯誤，請稍後再試', status.HTTP_500_INTERNAL_SERVER_ERROR)

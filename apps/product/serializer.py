@@ -123,4 +123,4 @@ class ProductCateSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         validated_data.pop('company', None)
-        return super().update(instance, validated_data)
+        return super().update(instance, validated_data)

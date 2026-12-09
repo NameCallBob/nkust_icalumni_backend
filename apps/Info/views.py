@@ -1,4 +1,6 @@
+import logging
 from rest_framework import viewsets, status
+from utils.errors import error_response, validation_error_response
 from rest_framework.decorators import action , authentication_classes , permission_classes
 from apps.private.cookie_auth import CookieJWTAuthentication as JWTAuthentication  # [資安修補 SEC-015] alias 成 cookie-aware 版本，向下相容 header 認證
 from rest_framework.response import Response
@@ -40,7 +42,7 @@ class AlumniAssociationViewSet(viewsets.ViewSet):
         if instance:
             serializer = AlumniAssociationSerializer(instance)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAdminUser] , authentication_classes=[JWTAuthentication])
     def all(self, request):
@@ -49,7 +51,7 @@ class AlumniAssociationViewSet(viewsets.ViewSet):
         if instance:
             serializer = AlumniAssociationSerializer(instance,many=True)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["post"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def new(self, request):
@@ -58,27 +60,27 @@ class AlumniAssociationViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def change(self, request):
         """更新系友會資料（限管理員）"""
         association_id = request.data.get("id")
         if not association_id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(AlumniAssociation, id=association_id)
         serializer = AlumniAssociationSerializer(instance, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["delete"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def remove(self, request):
         """刪除系友會資料（限管理員）"""
         association_id = request.data.get("id")
         if not association_id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(AlumniAssociation, id=association_id)
         instance.delete()
         return Response({"detail": "系友會已刪除"}, status=status.HTTP_204_NO_CONTENT)
@@ -99,7 +101,7 @@ class ConstitutionViewSet(viewsets.ViewSet):
         if instance:
             serializer = ConstitutionSerializer(instance)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAdminUser] , authentication_classes=[JWTAuthentication])
     def all(self, request):
@@ -108,7 +110,7 @@ class ConstitutionViewSet(viewsets.ViewSet):
         if instance:
             serializer = ConstitutionSerializer(instance,many=True)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["post"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def new(self, request):
@@ -117,27 +119,27 @@ class ConstitutionViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def change(self, request):
         """更新章程資料（限管理員）"""
         constitution_id = request.data.get("id")
         if not constitution_id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(Constitution, id=constitution_id)
         serializer = ConstitutionSerializer(instance, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["delete"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def remove(self, request):
         """刪除章程資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(Constitution, id=id)
         instance.delete()
         return Response({"detail": "章程已刪除"}, status=status.HTTP_204_NO_CONTENT)
@@ -153,7 +155,7 @@ class OrganizationalStructureViewSet(viewsets.ViewSet):
         if instance:
             serializer = OrganizationalStructureSerializer(instance)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAdminUser] , authentication_classes=[JWTAuthentication])
     def all(self, request):
@@ -162,7 +164,7 @@ class OrganizationalStructureViewSet(viewsets.ViewSet):
         if instance:
             serializer = OrganizationalStructureSerializer(instance,many=True)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["post"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def new(self, request):
@@ -171,27 +173,27 @@ class OrganizationalStructureViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def change(self, request):
         """更新系友會資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(OrganizationalStructure, id=id)
         serializer = OrganizationalStructureSerializer(instance, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["delete"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def remove(self, request):
         """刪除系友會資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(OrganizationalStructure, id=id)
         instance.delete()
         return Response({"detail": "系友會已刪除"}, status=status.HTTP_204_NO_CONTENT)
@@ -210,7 +212,7 @@ class MembershipRequirementViewSet(viewsets.ViewSet):
         if instance:
             serializer = MembershipRequirementSerializer(instance)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAdminUser] , authentication_classes=[JWTAuthentication])
     def all(self, request):
@@ -219,7 +221,7 @@ class MembershipRequirementViewSet(viewsets.ViewSet):
         if instance:
             serializer = MembershipRequirementSerializer(instance,many=True)
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
 
     @action(detail=False, methods=["post"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
@@ -229,27 +231,27 @@ class MembershipRequirementViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def change(self, request):
         """更新章程資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(MembershipRequirement, id=id)
         serializer = MembershipRequirementSerializer(instance, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["delete"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def remove(self, request):
         """刪除章程資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(MembershipRequirement, id=id)
         instance.delete()
         return Response({"detail": "章程已刪除"}, status=status.HTTP_204_NO_CONTENT)
@@ -266,7 +268,7 @@ class MembershipRequirementViewSet_v2(viewsets.ViewSet):
         if instance:
             serializer = MembershipRequirementSerializer_v2(instance, context={'request': request})
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["get"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def all(self, request):
@@ -275,7 +277,7 @@ class MembershipRequirementViewSet_v2(viewsets.ViewSet):
         if instance:
             serializer = MembershipRequirementSerializer_v2(instance, many=True, context={'request': request})
             return Response(serializer.data)
-        return Response({"detail": "無資料"}, status=status.HTTP_404_NOT_FOUND)
+        return error_response('NOT_FOUND', '目前沒有資料', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=["post"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def new(self, request):
@@ -284,27 +286,27 @@ class MembershipRequirementViewSet_v2(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def change(self, request):
         """更新入會條件資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(MembershipRequirement_v2, id=id)
         serializer = MembershipRequirementSerializer_v2(instance, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["delete"], permission_classes=[IsAdminUser], authentication_classes=[JWTAuthentication])
     def remove(self, request):
         """刪除入會條件資料（限管理員）"""
         id = request.data.get("id")
         if not id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(MembershipRequirement_v2, id=id)
         instance.delete()
         return Response({"detail": "入會條件已刪除"}, status=status.HTTP_204_NO_CONTENT)
@@ -314,12 +316,12 @@ class MembershipRequirementViewSet_v2(viewsets.ViewSet):
         """下載最新的入會條件 PDF 檔案"""
         id = request.query_params.get("id")
         if not id:
-            return Response({"detail": "缺少 id 參數"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
 
         instance = get_object_or_404(MembershipRequirement_v2, id=id)
 
         if not instance.pdf_file:
-            return Response({"detail": "此入會條件沒有 PDF 檔案"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '此入會條件沒有 PDF 檔案', status.HTTP_404_NOT_FOUND)
 
         try:
             response = HttpResponse(
@@ -328,9 +330,10 @@ class MembershipRequirementViewSet_v2(viewsets.ViewSet):
             )
             response['Content-Disposition'] = f'attachment; filename="membership_requirement_{id}.pdf"'
             return response
-        except Exception as e:
+        except Exception:
+            logging.getLogger(__name__).exception('下載入會條件 PDF 失敗')
             # [資安修補 SEC-024/SEC-022] 不向用戶端外洩例外細節，僅回通用訊息（細節由 log 記錄）。
-            return Response({"detail": "下載失敗，請稍後再試"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return error_response('SERVER_ERROR', '下載失敗，請稍後再試', status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     # [修正] 方法名稱不可為 detail：會與 DRF ViewSet 的 self.detail(bool) 屬性衝突，
     # 導致路由解析到布林值而非方法（TypeError: 'bool' object is not callable）。
@@ -340,7 +343,7 @@ class MembershipRequirementViewSet_v2(viewsets.ViewSet):
         """查詢特定入會條件詳細資料"""
         id = request.query_params.get("id")
         if not id:
-            return Response({"detail": "缺少 id 參數"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
 
         instance = get_object_or_404(MembershipRequirement_v2, id=id)
         serializer = MembershipRequirementSerializer_v2(instance, context={'request': request})

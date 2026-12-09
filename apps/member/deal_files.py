@@ -1,5 +1,6 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from utils.errors import error_response
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework import permissions, status
 import os
@@ -23,13 +24,13 @@ class UploadExcelPreviewView(APIView):
     def post(self, request, *args, **kwargs):
         file_obj = request.FILES.get('file')
         if not file_obj:
-            return Response({"error": "使用者未上傳檔案，請先上傳！"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', "使用者未上傳檔案，請先上傳！", status.HTTP_400_BAD_REQUEST)
 
         # [資安修補 MED-6] 基本檔案檢查：副檔名與大小
         if not file_obj.name.lower().endswith(('.xlsx', '.xls')):
-            return Response({"error": "僅接受 .xlsx 或 .xls 檔案"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('FILE_INVALID', "僅接受 .xlsx 或 .xls 檔案", status.HTTP_400_BAD_REQUEST)
         if file_obj.size > 5 * 1024 * 1024:
-            return Response({"error": "檔案大小不能超過 5MB"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('FILE_INVALID', "檔案大小不能超過 5MB", status.HTTP_400_BAD_REQUEST)
 
         try:
             # [資安修補 MED-6] 直接以記憶體解析，不再把含會員 Email 的 Excel 寫入
@@ -54,9 +55,9 @@ class UploadExcelPreviewView(APIView):
 
         except KeyError as e:
             # [資安修補 SEC-022] 不外洩缺漏欄位等內部細節
-            return Response(data={"error": "檔案格式不正確或缺少必要欄位"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('FILE_INVALID', "檔案格式不正確或缺少必要欄位", status.HTTP_400_BAD_REQUEST)
         except Exception as e:
-            return Response({"error": "檔案處理失敗，請確認檔案格式"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return error_response('SERVER_ERROR', "檔案處理失敗，請確認檔案格式", status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class ConfirmAndCreateAccountsView(APIView):
     """
@@ -67,7 +68,7 @@ class ConfirmAndCreateAccountsView(APIView):
     def post(self, request, *args, **kwargs):
         emails = request.data.get("emails", [])
         if not emails:
-            return Response({"error": "沒有提供有效的電子郵件清單！"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', "沒有提供有效的電子郵件清單！", status.HTTP_400_BAD_REQUEST)
 
         results = {"created": [], "failed": []}
 

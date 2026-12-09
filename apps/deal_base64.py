@@ -54,6 +54,10 @@ class Base64ImageField(serializers.ImageField):
     """
     處理通過原始 base64 編碼圖像數據的圖像上傳的 Django REST framework 字段。
     """
+    default_error_messages = {
+        'invalid_image': '請上傳有效的圖片檔案',
+    }
+
     def to_internal_value(self, data):
         # 檢查是否為 None 或空字串
         if data is None or data == '':
@@ -144,4 +148,4 @@ class Base64ImageField(serializers.ImageField):
         # [資安修補 INFO-2] 無法辨識為合法圖片時回傳 None（呼叫端會拒絕），不再預設成 'jpg'
         if extension is None:
             logger.warning("無法確定圖片類型，拒絕此上傳")
-        return extension
+        return extension

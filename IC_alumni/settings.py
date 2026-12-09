@@ -146,6 +146,8 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'IC_alumni.urls'
 
 REST_FRAMEWORK = {
+    # 統一錯誤格式（繁體中文），見 utils/errors.py
+    'EXCEPTION_HANDLER': 'utils.errors.custom_exception_handler',
     # 僅接受 JSON，移除 Browsable API
     'DEFAULT_RENDERER_CLASSES': (
         'rest_framework.renderers.JSONRenderer',

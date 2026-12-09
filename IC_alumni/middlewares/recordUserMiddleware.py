@@ -109,8 +109,9 @@ class MonitoringMiddleware(MiddlewareMixin):
                 pass
 
         if is_blocked:
-            from django.http import HttpResponseForbidden
-            return HttpResponseForbidden("您的IP暫時被限制訪問，請稍後再試。")
+            from django.http import JsonResponse
+            from utils.errors import build_error
+            return JsonResponse(build_error('IP_BLOCKED', '您的 IP 暫時被限制訪問，請稍後再試'), status=403, json_dumps_params={'ensure_ascii': False})
 
         # [效能修補] 請求計數改為背景非阻塞更新，移出請求關鍵路徑
         try:

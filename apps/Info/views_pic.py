@@ -1,4 +1,5 @@
 from rest_framework import viewsets, status
+from utils.errors import error_response, validation_error_response
 from rest_framework.decorators import action,authentication_classes,permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser , AllowAny
@@ -47,38 +48,38 @@ class BaseImageViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser])
     def update_image(self, request):
         """更新圖片（僅管理員）"""
         image_id = request.data.get("id")
         if not image_id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(self.model, id=image_id)
         serializer = self.serializer_class(instance, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=["put"], permission_classes=[IsAdminUser])
     def toggle_status(self, request):
         """更新圖片（僅管理員）"""
         image_id = request.data.get("id")
         if not image_id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(self.model, id=image_id)
         instance.is_active = not instance.is_active
         instance.save()
-        return Response(status=200,data="ok")
+        return Response(status=200, data="更新成功")
 
     @action(detail=False, methods=["delete"], permission_classes=[IsAdminUser])
     def delete_image(self, request):
         """刪除圖片（僅管理員）"""
         image_id = request.data.get("id")
         if not image_id:
-            return Response({"detail": "缺少 id"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         instance = get_object_or_404(self.model, id=image_id)
         instance.delete()
         return Response({"detail": "圖片已刪除"}, status=status.HTTP_204_NO_CONTENT)

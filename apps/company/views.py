@@ -1,5 +1,6 @@
 from rest_framework import viewsets, status , permissions ,filters
 from rest_framework.response import Response
+from utils.errors import error_response, validation_error_response
 from rest_framework.decorators import action , authentication_classes , permission_classes
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from apps.member.models import Member
@@ -323,14 +324,14 @@ class CompanyViewSet(viewsets.ViewSet):
         try:
             member = Member.objects.get(private=request.user)
         except Member.DoesNotExist:
-            return Response({"detail": "使用者尚未建立系友資料"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MEMBER_PROFILE_REQUIRED', '使用者尚未建立系友資料', status.HTTP_400_BAD_REQUEST)
         if Company.objects.filter(member=member).exists():
-            return Response({"detail": "此使用者已建立公司"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('CONFLICT', '此使用者已建立公司', status.HTTP_400_BAD_REQUEST)
         serializer = CompanySerializer(data=request.data)
         if serializer.is_valid():
             serializer.save(member=member)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="取得單一公司資料",
@@ -344,9 +345,9 @@ class CompanyViewSet(viewsets.ViewSet):
         try:
             company = Company.objects.get(member=Member.objects.get(private=request.user))
         except Company.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND,data="使用者尚未登陸資料")
+            return error_response('NOT_FOUND', '使用者尚未登錄公司資料', status.HTTP_404_NOT_FOUND)
         except Member.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND,data="使用者跳過系友建立資料之過程")
+            return error_response('NOT_FOUND', '使用者尚未建立系友資料', status.HTTP_404_NOT_FOUND)
         serializer = CompanySerializer(company)
         return Response(serializer.data)
 
@@ -364,12 +365,12 @@ class CompanyViewSet(viewsets.ViewSet):
         try:
             company = Company.objects.get(member=Member.objects.get(private=request.user))
         except Company.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         serializer = CompanySerializer(company, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除公司資料",
@@ -385,7 +386,7 @@ class CompanyViewSet(viewsets.ViewSet):
             id = request.data.get("id")
             company = Company.objects.get(member=Member.objects.get(private=id))
         except Company.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         company.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -452,7 +453,7 @@ class IndustryViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="取得單一行業資料",
@@ -469,10 +470,10 @@ class IndustryViewSet(viewsets.ViewSet):
     def getone(self, request):
         try:
             if request.data.get("id", '') == '':
-                return Response(status=400, data="無參數")
+                return error_response('MISSING_PARAMETER', '缺少必要參數', status.HTTP_400_BAD_REQUEST)
             industry = Industry.objects.get(id=request.data.get('id'))
         except Industry.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         serializer = IndustrySerializer(industry)
         return Response(serializer.data)
 
@@ -489,15 +490,15 @@ class IndustryViewSet(viewsets.ViewSet):
     def change(self, request):
         try:
             if request.data.get("id", '') == '':
-                return Response(status=400, data="無參數")
+                return error_response('MISSING_PARAMETER', '缺少必要參數', status.HTTP_400_BAD_REQUEST)
             industry = Industry.objects.get(id=request.data.get('id'))
         except Industry.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         serializer = IndustrySerializer(industry, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除行業資料",
@@ -511,13 +512,13 @@ class IndustryViewSet(viewsets.ViewSet):
     def delete(self, request):
         try:
             if request.data.get("id", '') == '':
-                return Response(status=400, data="無參數")
+                return error_response('MISSING_PARAMETER', '缺少必要參數', status.HTTP_400_BAD_REQUEST)
 
             if request.data.get('id')=='1':
-                return Response(status=400,data="此為預設值，無法刪除")
+                return error_response('INVALID_PARAMETER', '此為預設值，無法刪除', status.HTTP_400_BAD_REQUEST)
 
             industry = Industry.objects.get(id=request.data.get('id'))
         except Industry.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         industry.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

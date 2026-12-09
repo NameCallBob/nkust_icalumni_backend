@@ -17,6 +17,7 @@ from apps.member.views import _parse_multipart_json_fields
 # time
 from django.utils import timezone
 import pytz
+from utils.errors import error_response, validation_error_response
 
 from apps.notice.email import email
 # model
@@ -79,9 +80,11 @@ class LoginView(APIView):
             # 同時用 get_token() 順便讓 Django 在這次回應把 csrftoken cookie 設好，前端才有
             # 值可以讀出來塞進後續寫入請求的 X-CSRFToken header（CookieJWTAuthentication 會檢查）。
             from django.middleware.csrf import get_token
-            get_token(request)
+            # 前後端不同網域時，前端 JS 讀不到 API 網域的 csrftoken cookie，
+            # 因此把 CSRF token 一併放進 body，讓前端存記憶體後帶進 X-CSRFToken。
+            csrf_token = get_token(request)
             response = Response(
-                {'message': "OK", 'is_super': user.is_superuser},
+                {'message': "OK", 'is_super': user.is_superuser, 'csrf': csrf_token},
                 status=200,
             )
             response.set_cookie(
@@ -99,10 +102,10 @@ class LoginView(APIView):
         try:
             u = Private.objects.get(email=userEmail)
             if (not u.is_active) and password and check_password(password, u.password):
-                return Response({'msg': "已被停用"}, status=403)
+                return error_response('ACCOUNT_DISABLED', '此帳號已被停用，請聯絡管理員', status.HTTP_403_FORBIDDEN)
         except Private.DoesNotExist:
             pass
-        return Response({'error': 'failed'}, status=400)
+        return error_response('INVALID_CREDENTIALS', '帳號或密碼錯誤', status.HTTP_400_BAD_REQUEST)
 
 
 class LogoutView(APIView):
@@ -112,7 +115,7 @@ class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        response = Response({'message': 'logged out'}, status=200)
+        response = Response({'message': '已登出'}, status=200)
         response.delete_cookie(settings.JWT_COOKIE_NAME, path='/')
         return response
 
@@ -127,8 +130,8 @@ class WhoAmIView(APIView):
         # 頁面重新整理後前端會靠這支確認登入狀態，順便補發一次 csrftoken cookie
         # （例如瀏覽器清過 cookie 只剩 access_token，或使用者是從別的分頁帶著 session 過來）。
         from django.middleware.csrf import get_token
-        get_token(request)
-        return Response({'is_super': request.user.is_superuser}, status=200)
+        csrf_token = get_token(request)
+        return Response({'is_super': request.user.is_superuser, 'csrf': csrf_token}, status=200)
             
 
 class PasswordResetRequestView(APIView):
@@ -166,7 +169,7 @@ class PasswordResetRequestView(APIView):
                 context = {"verification_code": reset_code.code}
                 threading.Thread(target=email.forgot_password, args=(userEmail, context,)).start()
             return Response({'message': '若該電子郵件已註冊，驗證碼將寄送至您的信箱'}, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
 class PasswordResetConfirmView(APIView):
     """密碼確認後重置"""
@@ -201,21 +204,21 @@ class PasswordResetConfirmView(APIView):
         new_password = request.data.get('new_password')
 
         if not email_input or not code or not new_password:
-            return Response({'error': '請提供 email、驗證碼與新密碼'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供 email、驗證碼與新密碼', status.HTTP_400_BAD_REQUEST)
 
         try:
             reset_code = PasswordResetCode.objects.get(code=code, private__email=email_input)
             if reset_code.is_expired():
                 reset_code.delete()
-                return Response({'error': '驗證碼已過期'}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('CODE_EXPIRED', '驗證碼已過期', status.HTTP_400_BAD_REQUEST)
         except PasswordResetCode.DoesNotExist:
-            return Response({'error': '無效的驗證碼'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('INVALID_CODE', '無效的驗證碼', status.HTTP_400_BAD_REQUEST)
 
         user = reset_code.private
         try:
             validate_password(new_password, user=user)
         except DjangoValidationError as e:
-            return Response({'error': list(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('VALIDATION_ERROR', '新密碼不符合規定', status.HTTP_400_BAD_REQUEST, errors={'new_password': list(e.messages)})
 
         user.set_password(new_password)
         user.save()
@@ -250,6 +253,6 @@ class MemberRegisterView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     
     

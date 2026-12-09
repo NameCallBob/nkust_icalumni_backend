@@ -11,6 +11,7 @@ from rest_framework.decorators import action
 from rest_framework.decorators import permission_classes,authentication_classes
 from IC_alumni.permission.staff import IsStaffPermission  # [資安修補 HIGH-3]
 from django.core.cache import cache
+from utils.errors import error_response, validation_error_response
 
 # [效能修補 M2] 首頁輪播為高流量、低變動的公開資料，快取其結果
 SLIDES_ACTIVE_CACHE_KEY = 'slides_active_v1'
@@ -66,14 +67,14 @@ class SlideImageViewSet(viewsets.ViewSet):
             authentication_classes=[JWTAuthentication],permission_classes=[IsStaffPermission])
     def add(self, request):  # 'create' 改名為 'add'
         if not request.user.is_authenticated:
-            return Response({"detail": "無權限創建"}, status=status.HTTP_403_FORBIDDEN)
+            return error_response('PERMISSION_DENIED', '您沒有權限新增此資料', status.HTTP_403_FORBIDDEN)
 
         serializer = SlideImageSerializer(data=request.data)
         if serializer.is_valid():
             serializer.save()
             _invalidate_slides_cache()  # [效能修補 M2]
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="根據 ID 取得圖片",
@@ -89,9 +90,9 @@ class SlideImageViewSet(viewsets.ViewSet):
             pk = request.GET['id']
             slide_image = SlideImage.objects.get(pk=pk , active=True)
         except SlideImage.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         except KeyError:
-            return Response(data={"msg": "key?"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         serializer = SlideImageSerializer(slide_image)
         return Response(serializer.data)
 
@@ -109,9 +110,9 @@ class SlideImageViewSet(viewsets.ViewSet):
             pk = request.GET['id']
             slide_image = SlideImage.objects.get(pk=pk)
         except SlideImage.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         except KeyError:
-            return Response(data={"msg": "key?"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
         serializer = SlideImageSerializer(slide_image)
         return Response(serializer.data)
 
@@ -130,13 +131,13 @@ class SlideImageViewSet(viewsets.ViewSet):
             authentication_classes=[JWTAuthentication], permission_classes=[IsStaffPermission])
     def change(self, request):
         if not request.user.is_authenticated:
-            return Response({"detail": "無權限更新"}, status=status.HTTP_403_FORBIDDEN)
+            return error_response('PERMISSION_DENIED', '您沒有權限更新此資料', status.HTTP_403_FORBIDDEN)
 
         try:
             pk = request.data.get('id')
             slide_image = SlideImage.objects.get(pk=pk)
         except SlideImage.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
 
         # 確保將上下文傳遞給序列化器，並允許部分更新
         serializer = SlideImageSerializer(slide_image, data=request.data, partial=True, context={'request': request})
@@ -144,7 +145,7 @@ class SlideImageViewSet(viewsets.ViewSet):
             serializer.save()
             _invalidate_slides_cache()  # [效能修補 M2]
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除圖片",
@@ -159,15 +160,15 @@ class SlideImageViewSet(viewsets.ViewSet):
             authentication_classes=[JWTAuthentication],permission_classes=[IsStaffPermission])
     def remove(self, request):  # 'destroy' 改名為 'remove'
         if not request.user.is_authenticated:
-            return Response({"detail": "無權限刪除"}, status=status.HTTP_403_FORBIDDEN)
+            return error_response('PERMISSION_DENIED', '您沒有權限刪除此資料', status.HTTP_403_FORBIDDEN)
 
         try:
             pk = request.data.get('id', None)
             if pk is None:
-                return Response(data={"msg": "NO"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '缺少必要參數：id', status.HTTP_400_BAD_REQUEST)
             slide_image = SlideImage.objects.get(pk=pk)
         except SlideImage.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
 
         slide_image.delete()
         _invalidate_slides_cache()  # [效能修補 M2]
@@ -182,6 +183,6 @@ class SlideImageViewSet(viewsets.ViewSet):
             image.active = not image.active
             image.save()
             _invalidate_slides_cache()  # [效能修補 M2]
-            return Response({"status": "active status toggled", "active": image.active}, status=status.HTTP_200_OK)
+            return Response({"status": "狀態已切換", "active": image.active}, status=status.HTTP_200_OK)
         except SlideImage.DoesNotExist:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)

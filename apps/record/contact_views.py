@@ -1,6 +1,7 @@
 """聯絡我們（公開）端點。"""
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from utils.errors import error_response, validation_error_response
 from rest_framework import status, permissions
 
 from apps.record.serializer import ContactMessageSerializer
@@ -22,4 +23,4 @@ class ContactCreateView(APIView):
             serializer.save()
             return Response({"message": "已收到您的訊息，我們會盡快與您聯繫。"},
                             status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)

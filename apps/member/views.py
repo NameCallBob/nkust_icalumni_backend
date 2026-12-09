@@ -10,6 +10,9 @@ from asgiref.sync import async_to_sync
 
 from apps.private.cookie_auth import CookieJWTAuthentication as JWTAuthentication  # [資安修補 SEC-015] alias 成 cookie-aware 版本，向下相容 header 認證
 from rest_framework.response import Response
+import logging
+from utils.errors import error_response, validation_error_response
+logger = logging.getLogger(__name__)
 from rest_framework.decorators import action
 
 from apps.record.func import create_query_log,increment_query_frequency
@@ -125,7 +128,7 @@ class MemberViewSet(viewsets.ViewSet):
         # [資安修補 SEC-002] 僅限本人或 staff，避免登入後以 id 列舉全會員 PII。
         member = get_object_or_404(Member, id=request.query_params.get("id",None))
         if not (request.user.is_staff or (member.private_id == request.user.id)):
-            return Response({"detail": "您沒有權限查看此會員資料"}, status=status.HTTP_403_FORBIDDEN)
+            return error_response('PERMISSION_DENIED', '您沒有權限查看此會員資料', status.HTTP_403_FORBIDDEN)
         serializer = MemberSerializer(member)
         return Response(serializer.data)
 
@@ -148,7 +151,7 @@ class MemberViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="部分更新登入使用者的資料 (PATCH)",
@@ -169,7 +172,7 @@ class MemberViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="更新登入使用者的密碼",
@@ -197,10 +200,10 @@ class MemberViewSet(viewsets.ViewSet):
         new_password = request.data.get("new_password")
 
         if not check_password(old_password, user.password):
-            return Response({'error': '舊密碼不正確'}, status=status.HTTP_403_FORBIDDEN)
+            return error_response('PERMISSION_DENIED', '舊密碼不正確', status.HTTP_403_FORBIDDEN)
 
         if old_password == new_password:
-            return Response({'error': '新密碼不可與舊密碼相同'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('INVALID_PARAMETER', '新密碼不可與舊密碼相同', status.HTTP_400_BAD_REQUEST)
 
         user.set_password(new_password)
         user.save()
@@ -218,7 +221,7 @@ class MemberViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
 class MemberAnyViewSet(viewsets.ViewSet):
     
@@ -247,7 +250,7 @@ class MemberAnyViewSet(viewsets.ViewSet):
 
         self.__save_Record(request, query, 'id')
         if not member.is_show:
-            return Response("系友未找到", status=404)
+            return error_response('NOT_FOUND', '找不到該系友', 404)
         
         serializer = MemberSimpleDetailSerializer(member)
         return Response(serializer.data)
@@ -263,7 +266,7 @@ class MemberAnyViewSet(viewsets.ViewSet):
         self.__save_Record(request, query, 'grade')
 
         if not grade:
-            return Response({'detail': '缺少年級参数'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少年級參數', status.HTTP_400_BAD_REQUEST)
         
         # 建立查詢集
         if grade == "全部" or grade == None:
@@ -333,7 +336,7 @@ class MemberAnyViewSet(viewsets.ViewSet):
         """
         query = request.query_params.get('q', '')
         if not query:
-            return Response({"detail": "請提供搜尋關鍵字。"}, status=400)
+            return error_response('MISSING_PARAMETER', '請提供搜尋關鍵字', 400)
         
         self.__save_Record(request, query)
         
@@ -400,7 +403,7 @@ class MemberAdminViewSet(viewsets.ViewSet):
             serializer = MemberSerializer(member)
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Member.DoesNotExist:
-            return Response({"error": "Member not found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該會員', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=['patch'], authentication_classes=[JWTAuthentication], permission_classes=[permissions.IsAdminUser])
     def partial_change(self, request):
@@ -412,9 +415,9 @@ class MemberAdminViewSet(viewsets.ViewSet):
             if serializer.is_valid():
                 serializer.save()
                 return Response(serializer.data, status=status.HTTP_200_OK)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
         except Member.DoesNotExist:
-            return Response({"error": "Member not found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該會員', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=['put'], authentication_classes=[JWTAuthentication], permission_classes=[permissions.IsAdminUser])
     def change(self, request):
@@ -426,9 +429,9 @@ class MemberAdminViewSet(viewsets.ViewSet):
             if serializer.is_valid():
                 serializer.save()
                 return Response(serializer.data, status=status.HTTP_200_OK)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
         except Member.DoesNotExist:
-            return Response({"error": "Member not found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該會員', status.HTTP_404_NOT_FOUND)
 
     @action(detail=False, methods=['post'], authentication_classes=[JWTAuthentication], permission_classes=[permissions.IsAdminUser])
     def newUser_basic(self, request):
@@ -437,7 +440,7 @@ class MemberAdminViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response("ok", status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
 
 
@@ -454,7 +457,7 @@ class MemberAdminViewSet(viewsets.ViewSet):
         user_email = request.data.get("email")
         user_type = request.data.get("is_superuser")
         if not user_email or not user_type:
-            return Response({"error": "電子郵件沒有提供或沒說身份組"}, status=400)
+            return error_response('MISSING_PARAMETER', '未提供電子郵件或身份組', 400)
 
         # 生成8碼隨機密碼
         password = generate_random_password()
@@ -464,7 +467,7 @@ class MemberAdminViewSet(viewsets.ViewSet):
 
         # 檢查使用者是否已存在
         if Private.objects.filter(email=user_email).exists():
-            return Response({"error": "此帳號已建立過了"}, status=400)
+            return error_response('CONFLICT', '此帳號已建立過了', 400)
 
         # 創建新使用者
         if user_type == "Y":
@@ -487,9 +490,9 @@ class MemberAdminViewSet(viewsets.ViewSet):
             private_id = Member.objects.get(id=member_id).private.id
             private_ob = Private.objects.get(id=private_id)
             private_ob.delete()
-            return Response({"message": "Member deleted"}, status=status.HTTP_200_OK)
+            return Response({"message": "會員已刪除"}, status=status.HTTP_200_OK)
         except Member.DoesNotExist:
-            return Response({"error": "Member not found"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該會員', status.HTTP_404_NOT_FOUND)
 
     @swagger_auto_schema(
         operation_description="停用登入使用者的帳號 (將 is_active 設為 False)",
@@ -526,11 +529,12 @@ class MemberAdminViewSet(viewsets.ViewSet):
                     # 將每個 Token 加入黑名單
                     BlacklistedToken.objects.get_or_create(token=token)
 
-            return Response("帳號狀態已切換並登出所有 token", status=status.HTTP_200_OK)
+            return Response("帳號狀態已切換並登出所有裝置", status=status.HTTP_200_OK)
         except Member.DoesNotExist:
-            return Response({"message": "未知使用者"}, status=404)
+            return error_response('NOT_FOUND', '找不到該使用者', 404)
         except Exception as e:
-            return Response({"message": f"未知錯誤: {e}"}, status=500)
+            logger.exception('member view unexpected error')
+            return error_response('SERVER_ERROR', '系統發生錯誤，請稍後再試', 500)
 
     @swagger_auto_schema(
         operation_description="因未繳費關閉帳號及記錄",
@@ -568,11 +572,12 @@ class MemberAdminViewSet(viewsets.ViewSet):
                 for token in tokens:
                     BlacklistedToken.objects.get_or_create(token=token)
 
-            return Response({'status': 'account deactivated and all tokens blacklisted'}, status=status.HTTP_200_OK)
+            return Response({'status': 'account deactivated and all tokens blacklisted', 'message': '帳號已停用並登出所有裝置'}, status=status.HTTP_200_OK)
         except Member.DoesNotExist:
-            return Response({"message": "未知使用者"}, status=404)
+            return error_response('NOT_FOUND', '找不到該使用者', 404)
         except Exception as e:
-            return Response({"message": f"未知錯誤: {e}"}, status=500)
+            logger.exception('member view unexpected error')
+            return error_response('SERVER_ERROR', '系統發生錯誤，請稍後再試', 500)
 
     @action(detail=False, methods=['patch'], authentication_classes=[JWTAuthentication], permission_classes=[permissions.IsAdminUser])
     def update_password(self, request):
@@ -587,11 +592,12 @@ class MemberAdminViewSet(viewsets.ViewSet):
             ob.private.set_password(password)  # Properly set the hashed password
             ob.private.save()  # Save the private object
 
-            return Response({'status': 'password updated'}, status=status.HTTP_200_OK)
+            return Response({'status': 'password updated', 'message': '密碼已更新'}, status=status.HTTP_200_OK)
         except Member.DoesNotExist:
-            return Response({"message": "未知使用者"}, status=404)
+            return error_response('NOT_FOUND', '找不到該使用者', 404)
         except Exception as e:
-            return Response({"message": f"未知錯誤: {e}"}, status=500)
+            logger.exception('member view unexpected error')
+            return error_response('SERVER_ERROR', '系統發生錯誤，請稍後再試', 500)
 
 class MemberListView(ListAPIView):
     """查詢會員使用"""
@@ -730,7 +736,7 @@ class OutstandingAlumniViewSet(ModelViewSet):
             instance.save()
             serializer = self.get_serializer(instance)
             return Response(serializer.data)
-        return Response({"error": "sort_order is required"}, status=status.HTTP_400_BAD_REQUEST)
+        return error_response('MISSING_PARAMETER', '請提供排序值 sort_order', status.HTTP_400_BAD_REQUEST)
 
     @action(methods=["post"], detail=False, authentication_classes=[JWTAuthentication], permission_classes=[permissions.IsAdminUser])
     def batch_update_sort_order(self, request):
@@ -741,29 +747,28 @@ class OutstandingAlumniViewSet(ModelViewSet):
         try:
             updates = request.data
             if not isinstance(updates, list):
-                return Response({"error": "Data must be a list"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('INVALID_PARAMETER', '資料格式必須為清單', status.HTTP_400_BAD_REQUEST)
 
             for item in updates:
                 if 'id' not in item or 'sort_order' not in item:
-                    return Response({"error": "Each item must have 'id' and 'sort_order'"},
-                                  status=status.HTTP_400_BAD_REQUEST)
+                    return error_response('INVALID_PARAMETER', '每筆資料都必須包含 id 與 sort_order', status.HTTP_400_BAD_REQUEST)
 
             # [效能修補 L3] 改用 bulk_update，避免逐筆 save() 造成多次 UPDATE
             ids = [item['id'] for item in updates]
             objs = {o.id: o for o in OutstandingAlumni.objects.filter(id__in=ids)}
             missing = [i for i in ids if i not in objs]
             if missing:
-                return Response({"error": f"Outstanding alumni with id {missing[0]} not found"},
-                              status=status.HTTP_404_NOT_FOUND)
+                return error_response('NOT_FOUND', f'找不到 id 為 {missing[0]} 的傑出系友', status.HTTP_404_NOT_FOUND)
             for item in updates:
                 objs[item['id']].sort_order = item['sort_order']
             with transaction.atomic():
                 OutstandingAlumni.objects.bulk_update(objs.values(), ['sort_order'])
 
-            return Response({"message": "Sort order updated successfully"}, status=status.HTTP_200_OK)
+            return Response({"message": "排序已更新"}, status=status.HTTP_200_OK)
         except Exception as e:
             # [資安修補 SEC-022] 不外洩例外細節，僅回通用訊息。
-            return Response({"error": "系統發生錯誤，請稍後再試"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            logger.exception('batch_update_sort_order failed')
+            return error_response('SERVER_ERROR', '系統發生錯誤，請稍後再試', status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class SchoolOutstandingAlumniViewSet(ModelViewSet):
@@ -827,7 +832,7 @@ class SchoolOutstandingAlumniViewSet(ModelViewSet):
             instance.save()
             serializer = self.get_serializer(instance)
             return Response(serializer.data)
-        return Response({"error": "sort_order is required"}, status=status.HTTP_400_BAD_REQUEST)
+        return error_response('MISSING_PARAMETER', '請提供排序值 sort_order', status.HTTP_400_BAD_REQUEST)
 
     @action(methods=["post"], detail=False, authentication_classes=[JWTAuthentication], permission_classes=[permissions.IsAdminUser])
     def batch_update_sort_order(self, request):
@@ -838,25 +843,24 @@ class SchoolOutstandingAlumniViewSet(ModelViewSet):
         try:
             updates = request.data
             if not isinstance(updates, list):
-                return Response({"error": "Data must be a list"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('INVALID_PARAMETER', '資料格式必須為清單', status.HTTP_400_BAD_REQUEST)
 
             with transaction.atomic():
                 for item in updates:
                     if 'id' not in item or 'sort_order' not in item:
-                        return Response({"error": "Each item must have 'id' and 'sort_order'"},
-                                      status=status.HTTP_400_BAD_REQUEST)
+                        return error_response('INVALID_PARAMETER', '每筆資料都必須包含 id 與 sort_order', status.HTTP_400_BAD_REQUEST)
 
                     try:
                         alumni = SchoolOutstandingAlumni.objects.get(id=item['id'])
                         alumni.sort_order = item['sort_order']
                         alumni.save()
                     except SchoolOutstandingAlumni.DoesNotExist:
-                        return Response({"error": f"School outstanding alumni with id {item['id']} not found"},
-                                      status=status.HTTP_404_NOT_FOUND)
+                        return error_response('NOT_FOUND', f"找不到 id 為 {item['id']} 的傑出校友", status.HTTP_404_NOT_FOUND)
 
-            return Response({"message": "Sort order updated successfully"}, status=status.HTTP_200_OK)
+            return Response({"message": "排序已更新"}, status=status.HTTP_200_OK)
         except Exception as e:
             # [資安修補 SEC-022] 不外洩例外細節，僅回通用訊息。
-            return Response({"error": "系統發生錯誤，請稍後再試"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            logger.exception('batch_update_sort_order failed')
+            return error_response('SERVER_ERROR', '系統發生錯誤，請稍後再試', status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 

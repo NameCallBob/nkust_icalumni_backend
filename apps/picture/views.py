@@ -8,6 +8,7 @@ from apps.picture.serializer import SelfImageSerializer, CompanyImageSerializer,
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from IC_alumni.permission.admin import IsAdminOrReadOnly
+from utils.errors import error_response, validation_error_response
 
 class SelfImageViewSet(viewsets.ViewSet):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -48,7 +49,7 @@ class SelfImageViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="更新 SelfImage",
@@ -61,12 +62,12 @@ class SelfImageViewSet(viewsets.ViewSet):
             # [資安修補 HIGH-2] 僅允許操作屬於當前使用者的 SelfImage
             image = SelfImage.objects.get(id=request.data.get("id"), member=request.user.member)
         except (SelfImage.DoesNotExist, AttributeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         serializer = SelfImageSerializer(image, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除 SelfImage",
@@ -78,7 +79,7 @@ class SelfImageViewSet(viewsets.ViewSet):
             # [資安修補 HIGH-2] 僅允許操作屬於當前使用者的 SelfImage
             image = SelfImage.objects.get(id=request.data.get("id"), member=request.user.member)
         except (SelfImage.DoesNotExist, AttributeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         image.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -101,9 +102,9 @@ class SelfImageViewSet(viewsets.ViewSet):
             image = SelfImage.objects.get(id=image_id, member=request.user.member)
             image.active = not image.active
             image.save()
-            return Response({"status": "active status toggled", "active": image.active}, status=status.HTTP_200_OK)
+            return Response({"status": "狀態已切換", "active": image.active}, status=status.HTTP_200_OK)
         except (SelfImage.DoesNotExist, AttributeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
 
 
 class CompanyImageViewSet(viewsets.ViewSet):
@@ -133,9 +134,9 @@ class CompanyImageViewSet(viewsets.ViewSet):
             serializer = CompanyImageSerializer(queryset, many=True)
             return Response(serializer.data)
         except Company.DoesNotExist:
-            return Response({"error": "公司不存在"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '公司不存在', status.HTTP_404_NOT_FOUND)
         except AttributeError:
-            return Response({"error": "成員資訊無法取得"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '成員資訊無法取得', status.HTTP_404_NOT_FOUND)
 
     @swagger_auto_schema(
         operation_description="創建 CompanyImage",
@@ -154,11 +155,11 @@ class CompanyImageViewSet(viewsets.ViewSet):
             if serializer.is_valid():
                 serializer.save()
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
         except Company.DoesNotExist:
-            return Response({"error": "公司不存在"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '公司不存在', status.HTTP_404_NOT_FOUND)
         except AttributeError:
-            return Response({"error": "成員資訊無法取得"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '成員資訊無法取得', status.HTTP_404_NOT_FOUND)
 
     @swagger_auto_schema(
         operation_description="更新 CompanyImage",
@@ -171,12 +172,12 @@ class CompanyImageViewSet(viewsets.ViewSet):
             # [資安修補 HIGH-2] 僅允許操作屬於當前使用者公司的 CompanyImage
             image = CompanyImage.objects.get(id=request.data.get("id"), company__member=request.user.member)
         except (CompanyImage.DoesNotExist, AttributeError):
-            return Response({"error": "找不到指定的圖片"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的圖片', status.HTTP_404_NOT_FOUND)
         serializer = CompanyImageSerializer(image, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除 CompanyImage",
@@ -188,7 +189,7 @@ class CompanyImageViewSet(viewsets.ViewSet):
             # [資安修補 HIGH-2] 僅允許操作屬於當前使用者公司的 CompanyImage
             image = CompanyImage.objects.get(id=request.data.get("id"), company__member=request.user.member)
         except (CompanyImage.DoesNotExist, AttributeError):
-            return Response({"error": "找不到指定的圖片"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的圖片', status.HTTP_404_NOT_FOUND)
         image.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -211,9 +212,9 @@ class CompanyImageViewSet(viewsets.ViewSet):
             image = CompanyImage.objects.get(id=image_id, company__member=request.user.member)
             image.active = not image.active
             image.save()
-            return Response({"status": "active status toggled", "active": image.active}, status=status.HTTP_200_OK)
+            return Response({"status": "狀態已切換", "active": image.active}, status=status.HTTP_200_OK)
         except (CompanyImage.DoesNotExist, AttributeError):
-            return Response({"error": "找不到指定的圖片"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的圖片', status.HTTP_404_NOT_FOUND)
 
 
 class ProductImageViewSet(viewsets.ViewSet):
@@ -259,13 +260,13 @@ class ProductImageViewSet(viewsets.ViewSet):
         try:
             product = Product.objects.get(id=product_id, company__member=request.user.member)
         except (Product.DoesNotExist, AttributeError, ValueError, TypeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         data['product'] = product.id
         serializer = ProductImageSerializer(data=data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="更新 ProductImage",
@@ -278,12 +279,12 @@ class ProductImageViewSet(viewsets.ViewSet):
             # [資安修補 HIGH-2] 僅允許操作屬於當前使用者公司產品的 ProductImage
             image = ProductImage.objects.get(id=request.data.get("id"), product__company__member=request.user.member)
         except (ProductImage.DoesNotExist, AttributeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         serializer = ProductImageSerializer(image, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除 ProductImage",
@@ -295,7 +296,7 @@ class ProductImageViewSet(viewsets.ViewSet):
             # [資安修補 HIGH-2] 僅允許操作屬於當前使用者公司產品的 ProductImage
             image = ProductImage.objects.get(id=request.data.get("id"), product__company__member=request.user.member)
         except (ProductImage.DoesNotExist, AttributeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
         image.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -318,9 +319,9 @@ class ProductImageViewSet(viewsets.ViewSet):
             image = ProductImage.objects.get(id=image_id, product__company__member=request.user.member)
             image.active = not image.active
             image.save()
-            return Response({"status": "active status toggled", "active": image.active}, status=status.HTTP_200_OK)
+            return Response({"status": "狀態已切換", "active": image.active}, status=status.HTTP_200_OK)
         except (ProductImage.DoesNotExist, AttributeError):
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的資料', status.HTTP_404_NOT_FOUND)
 
 
 class PopupAdViewSet(viewsets.ModelViewSet):

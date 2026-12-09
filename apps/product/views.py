@@ -3,11 +3,13 @@ from rest_framework.response import Response
 from rest_framework.decorators import action , permission_classes , authentication_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny , IsAuthenticatedOrReadOnly
 from rest_framework.exceptions import PermissionDenied
+from utils.errors import error_response, validation_error_response
 from apps.private.cookie_auth import CookieJWTAuthentication as JWTAuthentication  # [資安修補 SEC-015] alias 成 cookie-aware 版本，向下相容 header 認證
 from rest_framework import status
 from django.db.models import Q
 from django.core.exceptions import ObjectDoesNotExist  # [SEC-018] 涵蓋無關聯 Member 帳號
 
+from rest_framework.exceptions import NotFound
 from apps.product.models import Product, ProductImage , ProductCate
 from apps.product.serializer import ProductSerializer , ProductCateSerializer
 from apps.company.models import Company
@@ -27,13 +29,13 @@ class ProductViewSet(ViewSet):
             # 自動填充 company
             data['company'] = Company.objects.get(member=request.user.member).id
         except (Company.DoesNotExist, ObjectDoesNotExist):
-            return Response({"error": "找不到與使用者相關的公司"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400)
 
         serializer = ProductSerializer(data=data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     
     @action(methods=['get'], detail=False,
             authentication_classes=[JWTAuthentication] , permission_classes=[IsAuthenticated])
@@ -43,11 +45,11 @@ class ProductViewSet(ViewSet):
         """
         product_id = request.query_params.get('id')
         if not product_id:
-            return Response({"error": "請提供產品ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
         try:
             product = Product.objects.select_related('category').prefetch_related('images').get(id=product_id, is_active=True)
         except Product.DoesNotExist:
-            return Response({"error": "找不到此產品"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
 
         serializer = ProductSerializer(product)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -63,7 +65,7 @@ class ProductViewSet(ViewSet):
         category = request.query_params.get("category", "")
 
         if not member_id:
-            return Response({"error": "請提供系友ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供系友 ID', status.HTTP_400)
         
         try:
             product = Product.objects.filter(company=Company.objects.get(member_id=member_id), is_active=True).select_related('category').prefetch_related('images')
@@ -72,7 +74,7 @@ class ProductViewSet(ViewSet):
                 product = product.filter(category_id=category)
             
         except Product.DoesNotExist:
-            return Response({"error": "找不到此產品"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
 
         serializer = ProductSerializer(product , many=True)
 
@@ -96,10 +98,7 @@ class ProductViewSet(ViewSet):
         try:
             company = Company.objects.get(member=request.user.member)
         except Company.DoesNotExist:
-            return Response(
-                {"error": "Company not found."}, 
-                status=status.HTTP_404_NOT_FOUND
-            )
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_404)
 
         # 基本篩選條件
         products = Product.objects.filter(company=company).select_related('category').prefetch_related('images')
@@ -131,26 +130,26 @@ class ProductViewSet(ViewSet):
         """
         product_id = request.data.get('id')
         if not product_id:
-            return Response({"error": "請提供產品ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
 
         try:
             # [資安修補 HIGH-2] 僅允許更新屬於當前使用者公司的產品
             product = Product.objects.select_related('category').get(id=product_id, company__member=request.user.member)
         except (Product.DoesNotExist, ObjectDoesNotExist, AttributeError):
-            return Response({"error": "找不到此產品"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
 
         data = request.data.copy()
         try:
             # 強制更新 company 為當前使用者的公司
             data['company'] = Company.objects.get(member=request.user.member).id
         except (Company.DoesNotExist, ObjectDoesNotExist):
-            return Response({"error": "找不到與使用者相關的公司"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400)
 
         serializer = ProductSerializer(product, data=data, partial=False)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
 
     @action(methods=['patch'], detail=False, authentication_classes=[JWTAuthentication], permission_classes=[IsAuthenticated])
@@ -160,26 +159,26 @@ class ProductViewSet(ViewSet):
         """
         product_id = request.data.get('id')
         if not product_id:
-            return Response({"error": "請提供產品ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
 
         try:
             # [資安修補 HIGH-2] 僅允許更新屬於當前使用者公司的產品
             product = Product.objects.select_related('category').get(id=product_id, company__member=request.user.member)
         except (Product.DoesNotExist, ObjectDoesNotExist, AttributeError):
-            return Response({"error": "找不到此產品"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
 
         data = request.data.copy()
         try:
             # 強制更新 company 為當前使用者的公司
             data['company'] = Company.objects.get(member=request.user.member).id
         except (Company.DoesNotExist, ObjectDoesNotExist):
-            return Response({"error": "找不到與使用者相關的公司"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400)
 
         serializer = ProductSerializer(product, data=data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     
 
     @action(methods=['delete'], detail=False, 
@@ -191,14 +190,14 @@ class ProductViewSet(ViewSet):
 
         product_id = request.data.get('id')
         if not product_id:
-            return Response({"error": "請提供產品ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
         try:
             # [資安修補 HIGH-2] 僅允許刪除屬於當前使用者公司的產品
             product = Product.objects.get(id=product_id, company__member=request.user.member)
             product.delete()
             return Response({"success": "產品已刪除"}, status=status.HTTP_200_OK)
         except (Product.DoesNotExist, ObjectDoesNotExist, AttributeError):
-            return Response({"error": "找不到此產品"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
 
 from rest_framework import viewsets
 
@@ -227,7 +226,7 @@ class ProductCateViewSet(viewsets.ModelViewSet):
                 # 根據 company_id 過濾
                 return ProductCate.objects.filter(company_id=Company.objects.get(member_id=member_id).id).distinct()
         except Company.DoesNotExist:
-            return Response("公司未知",status=404)
+            raise NotFound('找不到指定的公司')
         if company_id:
             # 根據 company_id 過濾
             return ProductCate.objects.filter(company_id=company_id).distinct()

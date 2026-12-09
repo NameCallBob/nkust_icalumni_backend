@@ -1,6 +1,7 @@
 # views.py
 from rest_framework import viewsets, status , permissions
 from rest_framework.response import Response
+from utils.errors import error_response, validation_error_response
 from rest_framework.decorators import action , authentication_classes , permission_classes
 from apps.member.models import Position, Graduate
 from apps.member.serializer import PositionSerializer, GraduateSerializer
@@ -32,50 +33,50 @@ class PositionViewSet(viewsets.ViewSet):
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         else:
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=['get'], url_path='get-one',authentication_classes=[],permission_classes=[permissions.AllowAny])
     def get_one(self, request):
         id = request.query_params.get('id')
         if not id:
-            return Response({'detail': '缺少 id 参数'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 參數', status.HTTP_400_BAD_REQUEST)
         position = get_object_or_404(Position, id=id)
         serializer = PositionSerializer(position)
         return Response(serializer.data)
 
     @action(detail=False, methods=['put'], url_path='replace',authentication_classes=[JWTAuthentication],permission_classes=[IsStaffPermission])
     def replace(self, request):
-        # 不使用 pk，而是从请求数据中获取 id
+        # 不使用 pk，而是從請求資料中取得 id
         id = request.data.get('id')
         if not id:
-            return Response({'detail': '缺少 id 字段'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 欄位', status.HTTP_400_BAD_REQUEST)
         position = get_object_or_404(Position, id=id)
         serializer = PositionSerializer(position, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
         else:
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=['patch'], url_path='modify',authentication_classes=[JWTAuthentication],permission_classes=[IsStaffPermission])
     def modify(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({'detail': '缺少 id 字段'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 欄位', status.HTTP_400_BAD_REQUEST)
         position = get_object_or_404(Position, id=id)
         serializer = PositionSerializer(position, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
         else:
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
 
     # [資安修補 HIGH-3] 刪除職位屬主檔維護，限管理員。
     @action(detail=False, methods=['post'], url_path='remove',authentication_classes=[JWTAuthentication],permission_classes=[IsStaffPermission])
     def remove(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({'detail': '缺少 id 字段'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 欄位', status.HTTP_400_BAD_REQUEST)
         position = get_object_or_404(Position, id=id)
         position.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -110,13 +111,13 @@ class GraduateViewSet(viewsets.ViewSet):
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         else:
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=['get'], url_path='get-one',authentication_classes=[],permission_classes=[permissions.AllowAny])
     def get_one(self, request):
         id = request.query_params.get('id')
         if not id:
-            return Response({'detail': '缺少 id 参数'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 參數', status.HTTP_400_BAD_REQUEST)
         graduate = get_object_or_404(Graduate, id=id)
         serializer = GraduateSerializer(graduate)
         return Response(serializer.data)
@@ -125,27 +126,27 @@ class GraduateViewSet(viewsets.ViewSet):
     def replace(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({'detail': '缺少 id 字段'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 欄位', status.HTTP_400_BAD_REQUEST)
         graduate = get_object_or_404(Graduate, id=id)
         serializer = GraduateSerializer(graduate, data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
         else:
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
 
     @action(detail=False, methods=['post'], url_path='modify',authentication_classes=[JWTAuthentication],permission_classes=[IsStaffPermission])
     def modify(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({'detail': '缺少 id 字段'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 欄位', status.HTTP_400_BAD_REQUEST)
         graduate = get_object_or_404(Graduate, id=id)
         serializer = GraduateSerializer(graduate, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
         else:
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            return validation_error_response(serializer.errors)
 
     # [資安修補 HIGH-4] 原本無任何權限類別 → 落到全域 AllowAny，未驗證者即可刪除畢業資料，
     # 而 Member.graduate 為 O2O CASCADE，會連帶刪除會員。改為限管理員。
@@ -153,7 +154,7 @@ class GraduateViewSet(viewsets.ViewSet):
     def remove(self, request):
         id = request.data.get('id')
         if not id:
-            return Response({'detail': '缺少 id 字段'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少 id 欄位', status.HTTP_400_BAD_REQUEST)
         graduate = get_object_or_404(Graduate, id=id)
         graduate.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -2,6 +2,7 @@ from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
+from utils.errors import error_response, validation_error_response
 from apps.recruit.models import Recruit
 from apps.private.models import Private
 from apps.company.models import Company
@@ -93,12 +94,12 @@ class AdminRecruitViewSet(viewsets.ViewSet):
     def get_one(self, request):
         recruit_id = request.query_params.get('id')
         if not recruit_id:
-            return Response({"error": "請提供職位 ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400)
         
         try:
             recruit = Recruit.objects.get(id=recruit_id)
         except Recruit.DoesNotExist:
-            return Response({"error": "找不到該職位"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404)
         
         serializer = RecruitSerializer(recruit)
         return Response(serializer.data)
@@ -132,7 +133,7 @@ class AdminRecruitViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     
     @swagger_auto_schema(
         operation_description="更新招募職位資料",
@@ -161,18 +162,18 @@ class AdminRecruitViewSet(viewsets.ViewSet):
     def update_recruit(self, request):
         recruit_id = request.data.get('id')
         if not recruit_id:
-            return Response({"error": "請提供職位 ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400)
         
         try:
             recruit = Recruit.objects.get(id=recruit_id)
         except Recruit.DoesNotExist:
-            return Response({"error": "找不到該職位"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404)
         
         serializer = RecruitSerializer(recruit, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     
     @swagger_auto_schema(
         operation_description="刪除招募職位",
@@ -190,12 +191,12 @@ class AdminRecruitViewSet(viewsets.ViewSet):
     def delete_recruit(self, request):
         recruit_id = request.query_params.get('id')
         if not recruit_id:
-            return Response({"error": "請提供職位 ID"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400)
         
         try:
             recruit = Recruit.objects.get(id=recruit_id)
         except Recruit.DoesNotExist:
-            return Response({"error": "找不到該職位"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404)
         
         recruit.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

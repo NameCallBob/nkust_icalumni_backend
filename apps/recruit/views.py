@@ -2,6 +2,7 @@ from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action , authentication_classes , permission_classes
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
+from utils.errors import error_response, validation_error_response
 from apps.recruit.models import Recruit
 from apps.recruit.serializer import RecruitSerializer,RecruitSerializer_forTable,RecruitAdminSerializer_forTable
 from apps.private.cookie_auth import CookieJWTAuthentication as JWTAuthentication  # [資安修補 SEC-015] alias 成 cookie-aware 版本，向下相容 header 認證
@@ -83,7 +84,7 @@ class RecruitViewSet(viewsets.ViewSet):
         # 確認使用者所屬的公司是否存在，否則回傳404
         company = Company.objects.filter(member=member).first()
         if not company:
-            raise NotFound("Company not found for the user.")
+            raise NotFound("找不到與使用者相關的公司")
 
         # 查詢啟用的招聘信息
         queryset = Recruit.objects.filter(active=True, company=company).select_related('contact')
@@ -117,12 +118,12 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.query_params.get("id", '')
             if pk == "":
-                return Response({"msg": "Id ?"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
             recruit = Recruit.objects.select_related('contact').prefetch_related('images').get(pk=pk)
             Recruit.objects.filter(pk=pk).update(info_clicks=F('info_clicks') + 1)
             recruit.info_clicks += 1
         except Recruit.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404)
 
         serializer = RecruitSerializer(recruit)
         return Response(serializer.data)
@@ -148,7 +149,7 @@ class RecruitViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     @swagger_auto_schema(
         operation_description="部分更新招聘資料",
         request_body=openapi.Schema(
@@ -178,16 +179,16 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.data.get("id")
             if not pk:
-                return Response({"msg": "缺少招聘 ID"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
             
             recruit = Recruit.objects.get(pk=pk)
             
             # 檢查用戶是否有權限更新此招聘資料
             if getattr(request.user, 'member', None) is None or recruit.company.member != request.user.member:
-                return Response({"detail": "您沒有權限更新此招聘資料"}, status=status.HTTP_403_FORBIDDEN)
+                return error_response('PERMISSION_DENIED', '您沒有權限更新此招聘資料', status.HTTP_403)
                 
         except Recruit.DoesNotExist:
-            return Response({"detail": "招聘資料不存在"}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '招聘資料不存在', status.HTTP_404)
 
         # 使用 partial=True 表示這是一個部分更新
         serializer = RecruitSerializer(recruit, data=request.data, partial=True, context={'request': request})
@@ -196,7 +197,7 @@ class RecruitViewSet(viewsets.ViewSet):
             serializer.save()
             return Response(serializer.data)
         
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
     @swagger_auto_schema(
         operation_description="更新招聘資料",
         request_body=RecruitSerializer,
@@ -215,20 +216,20 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.data.get("id")
             if pk == "":
-                return Response({"msg": "Id ?"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
             recruit = Recruit.objects.get(pk=pk)
 
             # [資安修補 HIGH-2] 檢查用戶是否有權限更新此招聘資料
             if getattr(request.user, 'member', None) is None or recruit.company.member != request.user.member:
-                return Response({"detail": "您沒有權限更新此招聘資料"}, status=status.HTTP_403_FORBIDDEN)
+                return error_response('PERMISSION_DENIED', '您沒有權限更新此招聘資料', status.HTTP_403)
         except Recruit.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404)
 
         serializer = RecruitSerializer(recruit, data=request.data ,context={'request': request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除招聘資料",
@@ -247,16 +248,16 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.GET["id"]
             if pk == "":
-                return Response({"msg": "Id ?"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
             recruit = Recruit.objects.get(pk=pk)
 
             # [資安修補 HIGH-2] 檢查用戶是否有權限刪除此招聘資料
             if getattr(request.user, 'member', None) is None or recruit.company.member != request.user.member:
-                return Response({"detail": "您沒有權限刪除此招聘資料"}, status=status.HTTP_403_FORBIDDEN)
+                return error_response('PERMISSION_DENIED', '您沒有權限刪除此招聘資料', status.HTTP_403)
         except KeyError:
-            return Response("id?",status=400)
+            return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
         except Recruit.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404)
 
         recruit.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

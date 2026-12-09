@@ -5,6 +5,7 @@ from rest_framework.decorators import action , authentication_classes , permissi
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from apps.private.cookie_auth import CookieJWTAuthentication as JWTAuthentication  # [資安修補 SEC-015] alias 成 cookie-aware 版本，向下相容 header 認證
 from rest_framework.response import Response
+from utils.errors import error_response, validation_error_response
 from django.db.models import F
 from apps.article.models import Article
 from apps.article.serializer import ArticleSerializer,ArticleSerializer_TableOutput
@@ -107,9 +108,9 @@ class ArticleViewSet(viewsets.ViewSet):
             pk = request.GET['id']
             article = Article.objects.get(pk=pk)
         except Article.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的文章', status.HTTP_404_NOT_FOUND)
         except KeyError:
-            return Response({'msg': "datakey not correct!"}, status=status.HTTP_400_BAD_REQUEST)
+            return error_response('MISSING_PARAMETER', '缺少文章 ID 參數', status.HTTP_400_BAD_REQUEST)
 
         Article.objects.filter(pk=article.pk).update(view_count=F('view_count') + 1)
         article.refresh_from_db(fields=['view_count'])
@@ -133,7 +134,7 @@ class ArticleViewSet(viewsets.ViewSet):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="更新文章和圖片",
@@ -150,17 +151,17 @@ class ArticleViewSet(viewsets.ViewSet):
         try:
             pk = request.data.get("id", '')
             if pk == "":
-                return Response({"msg": "id not given"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '缺少文章 ID 參數', status.HTTP_400_BAD_REQUEST)
             article = Article.objects.get(pk=pk)
         except Article.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的文章', status.HTTP_404_NOT_FOUND)
 
         data = _build_article_request_data(request)
         serializer = ArticleSerializer(article, data=data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        return validation_error_response(serializer.errors)
 
     @swagger_auto_schema(
         operation_description="刪除文章",
@@ -183,10 +184,10 @@ class ArticleViewSet(viewsets.ViewSet):
         try:
             pk = request.data.get("id", '')
             if pk == "":
-                return Response({"msg": "id not given"}, status=status.HTTP_400_BAD_REQUEST)
+                return error_response('MISSING_PARAMETER', '缺少文章 ID 參數', status.HTTP_400_BAD_REQUEST)
             article = Article.objects.get(pk=pk)
         except Article.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return error_response('NOT_FOUND', '找不到指定的文章', status.HTTP_404_NOT_FOUND)
 
         article.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
