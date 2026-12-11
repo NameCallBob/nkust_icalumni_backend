@@ -53,7 +53,7 @@ class Private(AbstractBaseUser , PermissionsMixin):
     is_active = models.BooleanField(default=True, db_index=True)  # [效能修補 M1] 常以 is_active 過濾
     is_staff = models.BooleanField(default=False) # a admin user; non super-user
     is_superuser = models.BooleanField(default=False) # a superuser
-    last_login = models.DateTimeField(auto_now=True,null=True, blank=True)
+    last_login = models.DateTimeField("last login", null=True, blank=True)  # 僅登入成功時更新（原 auto_now 會在任何 save 時被改寫）
     date_joined = models.DateTimeField(auto_now_add=True)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ['password']

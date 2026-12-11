@@ -23,7 +23,7 @@
       ],
       "path": "api/monitoring/crud-logs/(?P<pk>[^/.]+)/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.CRUDLogViewSet"
@@ -37,24 +37,21 @@
       ],
       "path": "api/monitoring/crud-logs/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.CRUDLogViewSet"
     },
-    "api/monitoring/errors/(?P<pk>[^/.]+)/::DELETE,GET,PATCH,PUT": {
+    "api/monitoring/errors/(?P<pk>[^/.]+)/::GET": {
       "authentication": [
         "CookieJWTAuthentication"
       ],
       "methods": [
-        "DELETE",
-        "GET",
-        "PATCH",
-        "PUT"
+        "GET"
       ],
       "path": "api/monitoring/errors/(?P<pk>[^/.]+)/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.ErrorLogViewSet"
@@ -68,39 +65,35 @@
       ],
       "path": "api/monitoring/errors/(?P<pk>[^/.]+)/mark_handled/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.ErrorLogViewSet"
     },
-    "api/monitoring/errors/::GET,POST": {
+    "api/monitoring/errors/::GET": {
       "authentication": [
         "CookieJWTAuthentication"
       ],
       "methods": [
-        "GET",
-        "POST"
+        "GET"
       ],
       "path": "api/monitoring/errors/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.ErrorLogViewSet"
     },
-    "api/monitoring/ip-limits/(?P<pk>[^/.]+)/::DELETE,GET,PATCH,PUT": {
+    "api/monitoring/ip-limits/(?P<pk>[^/.]+)/::GET": {
       "authentication": [
         "CookieJWTAuthentication"
       ],
       "methods": [
-        "DELETE",
-        "GET",
-        "PATCH",
-        "PUT"
+        "GET"
       ],
       "path": "api/monitoring/ip-limits/(?P<pk>[^/.]+)/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.IPLimitViewSet"
@@ -114,7 +107,7 @@
       ],
       "path": "api/monitoring/ip-limits/(?P<pk>[^/.]+)/block/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.IPLimitViewSet"
@@ -128,22 +121,21 @@
       ],
       "path": "api/monitoring/ip-limits/(?P<pk>[^/.]+)/unblock/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.IPLimitViewSet"
     },
-    "api/monitoring/ip-limits/::GET,POST": {
+    "api/monitoring/ip-limits/::GET": {
       "authentication": [
         "CookieJWTAuthentication"
       ],
       "methods": [
-        "GET",
-        "POST"
+        "GET"
       ],
       "path": "api/monitoring/ip-limits/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.IPLimitViewSet"
@@ -269,7 +261,7 @@
       ],
       "path": "api/monitoring/requests/(?P<pk>[^/.]+)/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.RequestLogViewSet"
@@ -283,7 +275,7 @@
       ],
       "path": "api/monitoring/requests/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.RequestLogViewSet"
@@ -297,7 +289,7 @@
       ],
       "path": "api/monitoring/requests/statistics/",
       "permissions": [
-        "IsAdminUser"
+        "IsSuperUser"
       ],
       "throttle_scope": null,
       "view": "apps.record.views.RequestLogViewSet"

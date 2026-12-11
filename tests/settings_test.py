@@ -23,6 +23,10 @@ import tempfile
 os.environ.setdefault("SECRET_KEY", "test-only-secret-key-not-used-anywhere-else")
 os.environ.setdefault("ENABLE_DEV_ORIGINS", "1")
 os.environ.setdefault("RESEND_API_KEY", "test-not-a-real-key")
+# 測試用 test client 走 http；正式 .env 開啟 ENABLE_HTTPS_SECURITY=1 時會觸發
+# SECURE_SSL_REDIRECT 讓所有請求回 301。測試必須與部署環境的 .env 脫鉤，所以強制關閉
+# （load_dotenv 不會覆蓋已存在的環境變數）。
+os.environ["ENABLE_HTTPS_SECURITY"] = "0"
 
 from IC_alumni.settings import *  # noqa: F401,F403,E402
 

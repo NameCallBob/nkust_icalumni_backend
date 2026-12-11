@@ -289,6 +289,8 @@ MONITORING = {
     'RATE_LIMIT_WINDOW': 60,  # 秒
     'RATE_LIMIT_MAX_REQUESTS': 100,
     'LOG_RETENTION_DAYS': 30,
+    'CRUD_LOG_RETENTION_DAYS': 365,  # 資料異動稽核日誌保留天數
+    'AUTH_LOG_RETENTION_DAYS': 365,  # 登入/登出稽核日誌保留天數
     # [資安修補 SEC-025] 管理員通知信箱改由環境變數設定（預設沿用既有值，可逗號分隔多個）。
     'ADMIN_EMAILS': [e.strip() for e in os.getenv("MONITORING_ADMIN_EMAILS", "robin92062574@gmail.com").split(",") if e.strip()],
     'AUTO_CLEANUP': True,
@@ -397,7 +399,8 @@ ADMINS = [
 ]
 
 # 日誌文件目錄
-LOG_DIR = './log/'
+# 可由環境變數 LOG_DIR 指定，預設為專案目錄下的 log/
+LOG_DIR = os.getenv('LOG_DIR') or str(BASE_DIR / 'log')
 
 # 確保日誌目錄存在
 os.makedirs(LOG_DIR, exist_ok=True)
@@ -437,29 +440,26 @@ LOGGING = {
         },
         'file': {
             'level': 'INFO',
-            'class': 'IC_alumni.log.rotating.CompressedTimedRotatingFileHandler',  # 替換為自定義壓縮處理器
+            'class': 'logging.handlers.WatchedFileHandler',  # 搭配 logrotate，多 worker 安全
             'filename': os.path.join(LOG_DIR, 'app.log'),  # 普通日誌文件
-            'when': 'midnight',  # 每天午夜輪替
-            'interval': 1,
-            'backupCount': 365,  # 保留最近 365 天
+            'delay': True,
+            'encoding': 'utf-8',
             'formatter': 'verbose',
         },
         'error_file': {
             'level': 'ERROR',
-            'class': 'IC_alumni.log.rotating.CompressedTimedRotatingFileHandler',  # 替換為自定義壓縮處理器
+            'class': 'logging.handlers.WatchedFileHandler',  # 搭配 logrotate，多 worker 安全
             'filename': os.path.join(LOG_DIR, 'error.log'),  # 錯誤日誌文件
-            'when': 'midnight',  # 每天午夜輪替
-            'interval': 1,
-            'backupCount': 365,  # 保留最近 365 天
+            'delay': True,
+            'encoding': 'utf-8',
             'formatter': 'verbose',
         },
         'json_file': {
             'level': 'INFO',
-            'class': 'IC_alumni.log.rotating.CompressedTimedRotatingFileHandler',  # 替換為自定義壓縮處理器
+            'class': 'logging.handlers.WatchedFileHandler',  # 搭配 logrotate，多 worker 安全
             'filename': os.path.join(LOG_DIR, 'json.log'),  # JSON 格式日誌
-            'when': 'midnight',
-            'interval': 1,
-            'backupCount': 365,
+            'delay': True,
+            'encoding': 'utf-8',
             'formatter': 'json',  # 使用 JSON 格式
         },
     },
@@ -477,6 +477,11 @@ LOGGING = {
         'django.db.backends': {
             'handlers': ['file'],  # 資料庫錯誤
             'level': 'ERROR',
+            'propagate': False,
+        },
+        'monitoring': {
+            'handlers': ['file', 'error_file', 'json_file'],  # 監控/稽核日誌
+            'level': 'INFO',
             'propagate': False,
         },
         'nkust_ic_alumni': {

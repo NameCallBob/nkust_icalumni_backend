@@ -94,12 +94,12 @@ class AdminRecruitViewSet(viewsets.ViewSet):
     def get_one(self, request):
         recruit_id = request.query_params.get('id')
         if not recruit_id:
-            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400_BAD_REQUEST)
         
         try:
             recruit = Recruit.objects.get(id=recruit_id)
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404_NOT_FOUND)
         
         serializer = RecruitSerializer(recruit)
         return Response(serializer.data)
@@ -162,12 +162,12 @@ class AdminRecruitViewSet(viewsets.ViewSet):
     def update_recruit(self, request):
         recruit_id = request.data.get('id')
         if not recruit_id:
-            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400_BAD_REQUEST)
         
         try:
             recruit = Recruit.objects.get(id=recruit_id)
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404_NOT_FOUND)
         
         serializer = RecruitSerializer(recruit, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
@@ -191,12 +191,12 @@ class AdminRecruitViewSet(viewsets.ViewSet):
     def delete_recruit(self, request):
         recruit_id = request.query_params.get('id')
         if not recruit_id:
-            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供職位 ID', status.HTTP_400_BAD_REQUEST)
         
         try:
             recruit = Recruit.objects.get(id=recruit_id)
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到該職位', status.HTTP_404_NOT_FOUND)
         
         recruit.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -152,6 +152,7 @@ class CRUDLog(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True, help_text="操作IP")
     changes = models.JSONField(null=True, blank=True, help_text="具體變更內容")
     request_log = models.ForeignKey(RequestLog, on_delete=models.SET_NULL, null=True, blank=True, related_name="crud_logs")
+    request_id = models.CharField(max_length=64, null=True, blank=True, help_text="關聯的請求ID（由 middleware 產生）")
     
     class Meta:
         db_table = 'crud_logs'
@@ -246,3 +247,25 @@ class ContactMessage(models.Model):
 
     def __str__(self):
         return f"{self.name} <{self.email}> ({self.created_at})"
+
+
+class AuthLog(models.Model):
+    """認證/帳號安全事件日誌（登入、登出、重設密碼、權限變更等）"""
+    event = models.CharField(max_length=50, help_text="事件類型，例如 login_success/login_failed/logout")
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="auth_logs", help_text="相關使用者")
+    email_attempted = models.CharField(max_length=254, null=True, blank=True, help_text="嘗試使用的 email")
+    ip_address = models.GenericIPAddressField(null=True, blank=True, help_text="來源IP")
+    user_agent = models.TextField(null=True, blank=True, help_text="用戶代理字符串")
+    timestamp = models.DateTimeField(auto_now_add=True, help_text="事件時間")
+    detail = models.JSONField(null=True, blank=True, help_text="事件細節")
+
+    class Meta:
+        db_table = 'auth_logs'
+        indexes = [
+            models.Index(fields=['event'], name='auth_logs_event_idx'),
+            models.Index(fields=['timestamp'], name='auth_logs_timestamp_idx'),
+            models.Index(fields=['ip_address'], name='auth_logs_ip_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.event} - {self.email_attempted or self.user_id} ({self.timestamp})"

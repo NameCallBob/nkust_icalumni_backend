@@ -15,6 +15,8 @@ from django.middleware.csrf import CsrfViewMiddleware
 from rest_framework import exceptions
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
+from apps.record.func import log_auth_event
+
 
 class _CSRFCheck(CsrfViewMiddleware):
     """借用 Django CsrfViewMiddleware 的驗證邏輯，但不要它自動產生 HttpResponse——
@@ -24,20 +26,33 @@ class _CSRFCheck(CsrfViewMiddleware):
         return reason
 
 
+# 舊版前端（localStorage 時代）遺留的無效值：Authorization: Bearer undefined/None/null。
+# 這類 header 視為「沒帶」，改走 cookie，避免快取舊 bundle 的瀏覽器登入後仍一律 token_not_valid。
+_PLACEHOLDER_TOKENS = {b"undefined", b"null", b"none", b""}
+
+
 class CookieJWTAuthentication(JWTAuthentication):
     def authenticate(self, request):
         header = self.get_header(request)
+        raw_token = None
         if header is not None:
             raw_token = self.get_raw_token(header)
             if raw_token is None:
                 return None
-        else:
+            if raw_token.strip().lower() in _PLACEHOLDER_TOKENS:
+                header = None
+                raw_token = None
+        if header is None:
             raw_token = request.COOKIES.get(settings.JWT_COOKIE_NAME)
             if raw_token is None:
                 return None
             self._enforce_csrf(request)
 
-        validated_token = self.get_validated_token(raw_token)
+        try:
+            validated_token = self.get_validated_token(raw_token)
+        except Exception:
+            log_auth_event(request, 'token_invalid', path=getattr(request, 'path', None))
+            raise
         return self.get_user(validated_token), validated_token
 
     def _enforce_csrf(self, request):
@@ -45,4 +60,5 @@ class CookieJWTAuthentication(JWTAuthentication):
         check.process_request(request)
         reason = check.process_view(request, None, (), {})
         if reason:
+            log_auth_event(request, 'csrf_failed', reason=str(reason), path=getattr(request, 'path', None))
             raise exceptions.PermissionDenied(f"CSRF 驗證失敗：{reason}")

@@ -20,14 +20,29 @@ import pytz
 from utils.errors import error_response, validation_error_response
 
 from apps.notice.email import email
+from apps.record.func import log_auth_event
 # model
 from apps.private.models import PasswordResetCode,Private
 
 import threading ;
+import logging
+
+logger = logging.getLogger(__name__)
 
 # drf_yasg
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
+
+
+def _register_email(data):
+    """盡力取出註冊 email（private_input 可能為 dict 或 JSON 字串），僅供記錄用"""
+    try:
+        private_input = data.get('private_input')
+        if isinstance(private_input, dict):
+            return private_input.get('email')
+    except Exception:
+        pass
+    return None
 
 
 class LoginView(APIView):
@@ -72,6 +87,14 @@ class LoginView(APIView):
 
         user = authenticate(email=userEmail, password=password)
         if user is not None:
+            # 登入成功：更新 last_login（用 queryset.update 避免觸發 CRUDLog 雜訊），並寫入認證記錄
+            try:
+                now = timezone.now()
+                Private.objects.filter(pk=user.pk).update(last_login=now)
+                user.last_login = now
+            except Exception:
+                logger.exception('更新 last_login 失敗')
+            log_auth_event(request, 'login_success', user=user, email=userEmail)
             # authenticate 對停用帳號預設回 None，故此處 user 必為啟用中
             refresh = RefreshToken.for_user(user)
             access_token = str(refresh.access_token)
@@ -102,9 +125,11 @@ class LoginView(APIView):
         try:
             u = Private.objects.get(email=userEmail)
             if (not u.is_active) and password and check_password(password, u.password):
+                log_auth_event(request, 'login_disabled', user=u, email=userEmail)
                 return error_response('ACCOUNT_DISABLED', '此帳號已被停用，請聯絡管理員', status.HTTP_403_FORBIDDEN)
         except Private.DoesNotExist:
             pass
+        log_auth_event(request, 'login_failed', email=userEmail)
         return error_response('INVALID_CREDENTIALS', '帳號或密碼錯誤', status.HTTP_400_BAD_REQUEST)
 
 
@@ -115,6 +140,18 @@ class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
+        # 盡力解出登出者（cookie 內 token 可能已過期/無效，失敗時僅記為匿名登出）
+        logout_user = None
+        try:
+            raw = request.COOKIES.get(settings.JWT_COOKIE_NAME)
+            if raw:
+                from rest_framework_simplejwt.authentication import JWTAuthentication
+                jwt_auth = JWTAuthentication()
+                logout_user = jwt_auth.get_user(jwt_auth.get_validated_token(raw))
+        except Exception:
+            logout_user = None
+        log_auth_event(request, 'logout', user=logout_user,
+                       email=getattr(logout_user, 'email', None))
         response = Response({'message': '已登出'}, status=200)
         response.delete_cookie(settings.JWT_COOKIE_NAME, path='/')
         return response
@@ -164,6 +201,8 @@ class PasswordResetRequestView(APIView):
                 user = Private.objects.get(email=userEmail)
             except Private.DoesNotExist:
                 user = None
+            log_auth_event(request, 'password_reset_request', user=user, email=userEmail,
+                           account_exists=user is not None)
             if user is not None:
                 reset_code = serializer.create_reset_code(user)
                 context = {"verification_code": reset_code.code}
@@ -210,14 +249,17 @@ class PasswordResetConfirmView(APIView):
             reset_code = PasswordResetCode.objects.get(code=code, private__email=email_input)
             if reset_code.is_expired():
                 reset_code.delete()
+                log_auth_event(request, 'password_reset_failed', email=email_input, reason='expired')
                 return error_response('CODE_EXPIRED', '驗證碼已過期', status.HTTP_400_BAD_REQUEST)
         except PasswordResetCode.DoesNotExist:
+            log_auth_event(request, 'password_reset_failed', email=email_input, reason='invalid_code')
             return error_response('INVALID_CODE', '無效的驗證碼', status.HTTP_400_BAD_REQUEST)
 
         user = reset_code.private
         try:
             validate_password(new_password, user=user)
         except DjangoValidationError as e:
+            log_auth_event(request, 'password_reset_failed', user=user, email=email_input, reason='weak_password')
             return error_response('VALIDATION_ERROR', '新密碼不符合規定', status.HTTP_400_BAD_REQUEST, errors={'new_password': list(e.messages)})
 
         user.set_password(new_password)
@@ -225,6 +267,7 @@ class PasswordResetConfirmView(APIView):
 
         # 單次使用：用完即刪除該帳號所有未使用的重設碼
         PasswordResetCode.objects.filter(private=user).delete()
+        log_auth_event(request, 'password_reset_ok', user=user, email=email_input)
         return Response({'message': '密碼已重設成功'}, status=status.HTTP_200_OK)
 
 class MemberRegisterView(APIView):
@@ -251,8 +294,12 @@ class MemberRegisterView(APIView):
         data = _parse_multipart_json_fields(request.data.copy(), ['position', 'graduate', 'private_input'])
         serializer = MemberSerializer(data=data, context={'request': request})
         if serializer.is_valid():
-            serializer.save()
+            instance = serializer.save()
+            log_auth_event(request, 'register', email=_register_email(data),
+                           member_id=getattr(instance, 'pk', None))
             return Response(serializer.data, status=status.HTTP_201_CREATED)
+        log_auth_event(request, 'register_failed', email=_register_email(data),
+                       error_fields=list(serializer.errors.keys()))
         return validation_error_response(serializer.errors)
     
     

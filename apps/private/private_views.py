@@ -6,6 +6,7 @@ from apps.private.models import Private
 from apps.private.serializer import PrivateSerializer
 from django.db.models import Q
 import logging
+from apps.record.func import log_auth_event
 from utils.errors import error_response, validation_error_response
 
 logger = logging.getLogger(__name__)
@@ -126,6 +127,8 @@ class PrivateViewSet(viewsets.ViewSet):
             private_user = Private.objects.get(email=email)
             private_user.is_active = not private_user.is_active
             private_user.save()
+            log_auth_event(request, 'account_toggle', user=private_user, email=email,
+                           actor=getattr(request.user, 'email', None), is_active=private_user.is_active)
             status_msg = "啟用" if private_user.is_active else "停用"
             return Response({"detail": f"帳號已{status_msg}", "message": f"帳號已{status_msg}"}, status=status.HTTP_200_OK)
         except Private.DoesNotExist:
@@ -141,6 +144,7 @@ class PrivateViewSet(viewsets.ViewSet):
             private_user = Private.objects.get(email=email)
             is_staff = request.data.get('is_staff')
             is_superuser = request.data.get('is_superuser')
+            old_perm = {'is_staff': private_user.is_staff, 'is_superuser': private_user.is_superuser}
 
             if is_staff is not None:
                 private_user.is_staff = is_staff
@@ -148,6 +152,9 @@ class PrivateViewSet(viewsets.ViewSet):
                 private_user.is_superuser = is_superuser
 
             private_user.save()
+            log_auth_event(request, 'privilege_change', user=private_user, email=email,
+                           actor=getattr(request.user, 'email', None), old=old_perm,
+                           new={'is_staff': private_user.is_staff, 'is_superuser': private_user.is_superuser})
             return Response({"detail": "帳號權限已更新。"}, status=status.HTTP_200_OK)
         except Private.DoesNotExist:
             return error_response('NOT_FOUND', '找不到對應的使用者', status.HTTP_404_NOT_FOUND)
@@ -164,6 +171,8 @@ class PrivateViewSet(viewsets.ViewSet):
 
             ob.set_password(password)  # Properly set the hashed password
             ob.save()  # Save the private object
+            log_auth_event(request, 'admin_password_change', user=ob, email=ob.email,
+                           actor=getattr(request.user, 'email', None))
 
             return Response({'status': 'password updated', 'message': '密碼已更新'}, status=status.HTTP_200_OK)
         except Private.DoesNotExist:

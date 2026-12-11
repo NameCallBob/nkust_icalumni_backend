@@ -118,12 +118,12 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.query_params.get("id", '')
             if pk == "":
-                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400_BAD_REQUEST)
             recruit = Recruit.objects.select_related('contact').prefetch_related('images').get(pk=pk)
             Recruit.objects.filter(pk=pk).update(info_clicks=F('info_clicks') + 1)
             recruit.info_clicks += 1
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404_NOT_FOUND)
 
         serializer = RecruitSerializer(recruit)
         return Response(serializer.data)
@@ -179,7 +179,7 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.data.get("id")
             if not pk:
-                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400_BAD_REQUEST)
             
             recruit = Recruit.objects.get(pk=pk)
             
@@ -188,7 +188,7 @@ class RecruitViewSet(viewsets.ViewSet):
                 return error_response('PERMISSION_DENIED', '您沒有權限更新此招聘資料', status.HTTP_403)
                 
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '招聘資料不存在', status.HTTP_404)
+            return error_response('NOT_FOUND', '招聘資料不存在', status.HTTP_404_NOT_FOUND)
 
         # 使用 partial=True 表示這是一個部分更新
         serializer = RecruitSerializer(recruit, data=request.data, partial=True, context={'request': request})
@@ -216,14 +216,14 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.data.get("id")
             if pk == "":
-                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400_BAD_REQUEST)
             recruit = Recruit.objects.get(pk=pk)
 
             # [資安修補 HIGH-2] 檢查用戶是否有權限更新此招聘資料
             if getattr(request.user, 'member', None) is None or recruit.company.member != request.user.member:
                 return error_response('PERMISSION_DENIED', '您沒有權限更新此招聘資料', status.HTTP_403)
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404_NOT_FOUND)
 
         serializer = RecruitSerializer(recruit, data=request.data ,context={'request': request})
         if serializer.is_valid():
@@ -248,16 +248,16 @@ class RecruitViewSet(viewsets.ViewSet):
         try:
             pk = request.GET["id"]
             if pk == "":
-                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
+                return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400_BAD_REQUEST)
             recruit = Recruit.objects.get(pk=pk)
 
             # [資安修補 HIGH-2] 檢查用戶是否有權限刪除此招聘資料
             if getattr(request.user, 'member', None) is None or recruit.company.member != request.user.member:
                 return error_response('PERMISSION_DENIED', '您沒有權限刪除此招聘資料', status.HTTP_403)
         except KeyError:
-            return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供招聘 ID', status.HTTP_400_BAD_REQUEST)
         except Recruit.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到指定的招聘資料', status.HTTP_404_NOT_FOUND)
 
         recruit.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

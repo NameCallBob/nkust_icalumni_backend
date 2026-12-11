@@ -52,7 +52,7 @@ def test_login_response_body_never_contains_the_token(anon_client, credentials):
 
     body = response.content.decode()
     assert "token" not in body.lower(), f"登入回應 body 疑似含有 token：{body}"
-    assert set(response.data) == {"message", "is_super"}
+    assert set(response.data) == {"message", "is_super", "csrf"}  # csrf 非憑證，供跨網域前端放進 X-CSRFToken
 
 
 def test_login_normalizes_email_case(anon_client, credentials):
@@ -257,3 +257,23 @@ def test_token_signed_with_a_different_key_is_rejected(credentials):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {forged}")
     assert client.get(WHOAMI_URL).status_code == 401
+
+
+def test_placeholder_bearer_falls_back_to_cookie(credentials):
+    """舊前端遺留的 `Bearer undefined/None` 不得讓有效 cookie 失效。"""
+    client = APIClient()
+    _, creds = credentials
+    login = client.post(LOGIN_URL, creds, format="json")
+    assert login.status_code == 200
+    for bad in ("Bearer undefined", "Bearer None", "Bearer null"):
+        client.credentials(HTTP_AUTHORIZATION=bad)
+        assert client.get(WHOAMI_URL).status_code == 200, bad
+
+
+def test_login_and_whoami_return_csrf_for_cross_site_frontend(credentials):
+    """跨網域前端讀不到 API 網域的 csrftoken cookie，必須由 body 取得。"""
+    client = APIClient()
+    _, creds = credentials
+    login = client.post(LOGIN_URL, creds, format="json")
+    assert login.json().get("csrf")
+    assert client.get(WHOAMI_URL).json().get("csrf")

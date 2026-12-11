@@ -29,7 +29,7 @@ class ProductViewSet(ViewSet):
             # 自動填充 company
             data['company'] = Company.objects.get(member=request.user.member).id
         except (Company.DoesNotExist, ObjectDoesNotExist):
-            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400_BAD_REQUEST)
 
         serializer = ProductSerializer(data=data)
         if serializer.is_valid():
@@ -45,11 +45,11 @@ class ProductViewSet(ViewSet):
         """
         product_id = request.query_params.get('id')
         if not product_id:
-            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400_BAD_REQUEST)
         try:
             product = Product.objects.select_related('category').prefetch_related('images').get(id=product_id, is_active=True)
         except Product.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404_NOT_FOUND)
 
         serializer = ProductSerializer(product)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -65,7 +65,7 @@ class ProductViewSet(ViewSet):
         category = request.query_params.get("category", "")
 
         if not member_id:
-            return error_response('MISSING_PARAMETER', '請提供系友 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供系友 ID', status.HTTP_400_BAD_REQUEST)
         
         try:
             product = Product.objects.filter(company=Company.objects.get(member_id=member_id), is_active=True).select_related('category').prefetch_related('images')
@@ -74,7 +74,7 @@ class ProductViewSet(ViewSet):
                 product = product.filter(category_id=category)
             
         except Product.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404_NOT_FOUND)
 
         serializer = ProductSerializer(product , many=True)
 
@@ -98,7 +98,7 @@ class ProductViewSet(ViewSet):
         try:
             company = Company.objects.get(member=request.user.member)
         except Company.DoesNotExist:
-            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_404_NOT_FOUND)
 
         # 基本篩選條件
         products = Product.objects.filter(company=company).select_related('category').prefetch_related('images')
@@ -130,20 +130,20 @@ class ProductViewSet(ViewSet):
         """
         product_id = request.data.get('id')
         if not product_id:
-            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400_BAD_REQUEST)
 
         try:
             # [資安修補 HIGH-2] 僅允許更新屬於當前使用者公司的產品
             product = Product.objects.select_related('category').get(id=product_id, company__member=request.user.member)
         except (Product.DoesNotExist, ObjectDoesNotExist, AttributeError):
-            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404_NOT_FOUND)
 
         data = request.data.copy()
         try:
             # 強制更新 company 為當前使用者的公司
             data['company'] = Company.objects.get(member=request.user.member).id
         except (Company.DoesNotExist, ObjectDoesNotExist):
-            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400_BAD_REQUEST)
 
         serializer = ProductSerializer(product, data=data, partial=False)
         if serializer.is_valid():
@@ -159,20 +159,20 @@ class ProductViewSet(ViewSet):
         """
         product_id = request.data.get('id')
         if not product_id:
-            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400_BAD_REQUEST)
 
         try:
             # [資安修補 HIGH-2] 僅允許更新屬於當前使用者公司的產品
             product = Product.objects.select_related('category').get(id=product_id, company__member=request.user.member)
         except (Product.DoesNotExist, ObjectDoesNotExist, AttributeError):
-            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404_NOT_FOUND)
 
         data = request.data.copy()
         try:
             # 強制更新 company 為當前使用者的公司
             data['company'] = Company.objects.get(member=request.user.member).id
         except (Company.DoesNotExist, ObjectDoesNotExist):
-            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400)
+            return error_response('NOT_FOUND', '找不到與使用者相關的公司', status.HTTP_400_BAD_REQUEST)
 
         serializer = ProductSerializer(product, data=data, partial=True)
         if serializer.is_valid():
@@ -190,14 +190,14 @@ class ProductViewSet(ViewSet):
 
         product_id = request.data.get('id')
         if not product_id:
-            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400)
+            return error_response('MISSING_PARAMETER', '請提供產品 ID', status.HTTP_400_BAD_REQUEST)
         try:
             # [資安修補 HIGH-2] 僅允許刪除屬於當前使用者公司的產品
             product = Product.objects.get(id=product_id, company__member=request.user.member)
             product.delete()
             return Response({"success": "產品已刪除"}, status=status.HTTP_200_OK)
         except (Product.DoesNotExist, ObjectDoesNotExist, AttributeError):
-            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404)
+            return error_response('NOT_FOUND', '找不到此產品', status.HTTP_404_NOT_FOUND)
 
 from rest_framework import viewsets
 

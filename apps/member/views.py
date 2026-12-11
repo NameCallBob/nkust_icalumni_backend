@@ -759,10 +759,29 @@ class OutstandingAlumniViewSet(ModelViewSet):
             missing = [i for i in ids if i not in objs]
             if missing:
                 return error_response('NOT_FOUND', f'找不到 id 為 {missing[0]} 的傑出系友', status.HTTP_404_NOT_FOUND)
+            old_orders = {pk: o.sort_order for pk, o in objs.items()}
             for item in updates:
                 objs[item['id']].sort_order = item['sort_order']
             with transaction.atomic():
                 OutstandingAlumni.objects.bulk_update(objs.values(), ['sort_order'])
+
+            # bulk_update 不會觸發 post_save，故手動補寫 CRUDLog（失敗只記 logging，不影響回應）
+            try:
+                from utils.get_ip import get_client_ip
+                from apps.record.func import log_crud_action
+                actor = request.user if request.user.is_authenticated else None
+                ip = get_client_ip(request)
+                for pk, obj in objs.items():
+                    if old_orders[pk] == obj.sort_order:
+                        continue
+                    log_crud_action(
+                        user=actor, app_name='member', model_name='outstandingalumni',
+                        action_type='update', data_snapshot={'id': pk, 'sort_order': obj.sort_order},
+                        object_id=pk, ip_address=ip,
+                        changes={'sort_order': {'old': old_orders[pk], 'new': obj.sort_order}},
+                    )
+            except Exception:
+                logger.exception('batch_update_sort_order CRUDLog 寫入失敗')
 
             return Response({"message": "排序已更新"}, status=status.HTTP_200_OK)
         except Exception as e:

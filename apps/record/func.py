@@ -2,13 +2,22 @@ from django.db.models import F, Q
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 import json
+import logging
 import sys
 import traceback
+from concurrent.futures import ThreadPoolExecutor
+
+from django.conf import settings
 
 from .models import (
     QueryLog, PopularQuery, IPLimit, CRUDLog, 
-    RequestLog, ErrorLog, PerformanceMetric
+    RequestLog, ErrorLog, PerformanceMetric, AuthLog
 )
+
+logger = logging.getLogger('nkust_ic_alumni')
+
+# 背景寫入 AuthLog，避免登入等關鍵路徑多一次同步 DB 寫入
+_auth_log_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='auth_log')
 
 User = get_user_model()
 
@@ -326,37 +335,107 @@ def get_request_stats(days=7, path_pattern=None):
     
     return stats
 
+def _write_auth_log(kwargs):
+    """背景執行緒寫入 AuthLog"""
+    from django.db import close_old_connections
+    try:
+        AuthLog.objects.create(**kwargs)
+    except Exception:
+        logger.exception("寫入 AuthLog 失敗")
+    finally:
+        close_old_connections()
+
+
+def log_auth_event(request, event, user=None, email=None, **detail):
+    """
+    記錄認證/帳號安全事件（best-effort：任何失敗只記 logging，不影響請求）
+
+    參數:
+    - request: HttpRequest 對象 (可為 None)
+    - event: 事件類型 (login_success/login_failed/logout/...)
+    - user: 相關使用者 (可選，需為已存在的使用者)
+    - email: 嘗試使用的 email (可選)
+    - detail: 其他事件細節（請勿放入密碼等敏感值）
+    """
+    try:
+        from utils.get_ip import get_client_ip
+        from django.core.serializers.json import DjangoJSONEncoder
+        ip_address = None
+        user_agent = None
+        if request is not None:
+            ip_address = get_client_ip(request)
+            user_agent = (request.META.get('HTTP_USER_AGENT') or '')[:1000] or None
+        if user is not None and not getattr(user, 'pk', None):
+            user = None
+        safe_detail = json.loads(json.dumps(detail, cls=DjangoJSONEncoder, default=str)) if detail else None
+        _auth_log_executor.submit(_write_auth_log, {
+            'event': event,
+            'user': user,
+            'email_attempted': (email or None) and str(email)[:254],
+            'ip_address': ip_address,
+            'user_agent': user_agent,
+            'detail': safe_detail,
+        })
+    except Exception:
+        logger.exception("AuthLog 記錄失敗（不影響請求）")
+
+
+def _chunked_delete(queryset, chunk_size=5000):
+    """分批刪除，避免一次大量 DELETE 長時間鎖表；回傳刪除筆數"""
+    model = queryset.model
+    total = 0
+    while True:
+        pks = list(queryset.values_list('pk', flat=True)[:chunk_size])
+        if not pks:
+            break
+        deleted, _ = model.objects.filter(pk__in=pks).delete()
+        total += deleted
+        if len(pks) < chunk_size:
+            break
+    return total
+
+
 def cleanup_old_logs(days=30):
     """
     清理老舊日誌數據
-    
+
     參數:
-    - days: 保留天數 (默認30天)
-    
+    - days: 保留天數 (默認30天)；CRUDLog/AuthLog 另有較長保留期
+
     返回:
     - dict: 清理結果統計
     """
-    cutoff_date = timezone.now() - timezone.timedelta(days=days)
-    
+    now = timezone.now()
+    cutoff_date = now - timezone.timedelta(days=days)
+    monitoring = getattr(settings, 'MONITORING', {}) or {}
+    crud_days = monitoring.get('CRUD_LOG_RETENTION_DAYS', 365)
+    auth_days = monitoring.get('AUTH_LOG_RETENTION_DAYS', 730)
+
     # 刪除老舊請求日誌
-    req_count, _ = RequestLog.objects.filter(timestamp__lt=cutoff_date).delete()
-    
+    req_count = _chunked_delete(RequestLog.objects.filter(timestamp__lt=cutoff_date))
+
     # 刪除老舊查詢日誌
-    query_count, _ = QueryLog.objects.filter(timestamp__lt=cutoff_date).delete()
-    
-    # 刪除已處理的錯誤日誌
-    error_count, _ = ErrorLog.objects.filter(
-        handled=True, 
-        timestamp__lt=cutoff_date
-    ).delete()
-    
+    query_count = _chunked_delete(QueryLog.objects.filter(timestamp__lt=cutoff_date))
+
+    # 刪除已處理的錯誤日誌；未處理者最長保留 180 天（硬上限）
+    error_count = _chunked_delete(ErrorLog.objects.filter(handled=True, timestamp__lt=cutoff_date))
+    error_count += _chunked_delete(ErrorLog.objects.filter(
+        timestamp__lt=now - timezone.timedelta(days=180)
+    ))
+
     # 刪除老舊性能指標
-    perf_count, _ = PerformanceMetric.objects.filter(timestamp__lt=cutoff_date).delete()
-    
+    perf_count = _chunked_delete(PerformanceMetric.objects.filter(timestamp__lt=cutoff_date))
+
+    # CRUD 操作記錄與認證記錄保留較久
+    crud_count = _chunked_delete(CRUDLog.objects.filter(timestamp__lt=now - timezone.timedelta(days=crud_days)))
+    auth_count = _chunked_delete(AuthLog.objects.filter(timestamp__lt=now - timezone.timedelta(days=auth_days)))
+
     return {
         'request_logs': req_count,
         'query_logs': query_count,
         'error_logs': error_count,
         'performance_metrics': perf_count,
-        'total': req_count + query_count + error_count + perf_count
+        'crud_logs': crud_count,
+        'auth_logs': auth_count,
+        'total': req_count + query_count + error_count + perf_count + crud_count + auth_count
     }

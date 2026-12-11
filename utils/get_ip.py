@@ -1,5 +1,6 @@
 # monitoring/utils.py
 import hashlib
+import logging
 import ipaddress
 import geoip2.database
 from datetime import datetime, timedelta
@@ -7,6 +8,9 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 from apps.record.models import ErrorLog, IPLimit
+
+
+_xff_missing_warned = False
 
 
 def get_client_ip(request):
@@ -20,6 +24,12 @@ def get_client_ip(request):
     num_trusted = getattr(settings, 'TRUSTED_PROXY_COUNT', 1)
     ip = remote_addr
     x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+    if num_trusted > 0 and not x_forwarded_for:
+        global _xff_missing_warned
+        if not _xff_missing_warned:
+            _xff_missing_warned = True
+            logging.getLogger('nkust_ic_alumni').warning(
+                'TRUSTED_PROXY_COUNT=%s 但請求缺少 X-Forwarded-For，將退回 REMOTE_ADDR（請檢查反向代理設定）', num_trusted)
     if x_forwarded_for and num_trusted > 0:
         parts = [p.strip() for p in x_forwarded_for.split(',') if p.strip()]
         if len(parts) >= num_trusted:
@@ -166,21 +176,3 @@ def send_error_alert(error_log):
         recipient_list,
         fail_silently=True,
     )
-
-def cleanup_old_logs(days=30):
-    """清理舊日誌數據"""
-    from apps.record.models import RequestLog, QueryLog, ErrorLog
-    
-    cutoff_date = timezone.now() - timedelta(days=days)
-    
-    # 刪除老舊請求日誌
-    RequestLog.objects.filter(timestamp__lt=cutoff_date).delete()
-    
-    # 刪除老舊查詢日誌
-    QueryLog.objects.filter(timestamp__lt=cutoff_date).delete()
-    
-    # 刪除已處理的錯誤日誌
-    ErrorLog.objects.filter(
-        handled=True, 
-        timestamp__lt=cutoff_date
-    ).delete()

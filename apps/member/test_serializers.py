@@ -167,7 +167,8 @@ class MemberAnyViewSetTest(APITestCase):
 
         response = self.client.get(f'/member/any/getOne/?id={hidden_member.id}')
         self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.data, "系友未找到")
+        self.assertEqual(response.data["code"], "NOT_FOUND")
+        self.assertEqual(response.data["message"], "找不到該系友")
 
     def test_getOne_without_id(self):
         """測試沒有提供 ID 參數"""

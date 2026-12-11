@@ -1,8 +1,10 @@
 # monitoring/views.py
-from rest_framework import viewsets, filters, status
+import logging
+
+from rest_framework import viewsets, filters, status, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import IsAdminUser, BasePermission
 from django_filters.rest_framework import DjangoFilterBackend
 from django.utils import timezone
 from datetime import timedelta
@@ -17,6 +19,34 @@ from apps.record.serializer import (RequestLogSerializer, QueryLogSerializer,
 from .filters import (RequestLogFilter, QueryLogFilter, CRUDLogFilter, 
                       ErrorLogFilter, PerformanceMetricFilter)
 
+logger = logging.getLogger(__name__)
+
+
+class IsSuperUser(BasePermission):
+    """僅限 superuser：稽核記錄含 IP、請求內容等敏感資料，一般 staff 不可讀取"""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_superuser)
+
+
+class _InvalidParam(Exception):
+    pass
+
+
+def _int_param(request, name, default, min_value=1, max_value=365):
+    """讀取整數查詢參數並限制範圍；格式錯誤時拋出 _InvalidParam（由呼叫端轉成 400）"""
+    raw = request.query_params.get(name, default)
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise _InvalidParam(f'{name} 必須為整數')
+    return max(min_value, min(value, max_value))
+
+
+def _bad_request(message):
+    return Response({'status': 'error', 'message': message}, status=status.HTTP_400_BAD_REQUEST)
+
 
 class RequestLogViewSet(viewsets.ReadOnlyModelViewSet):
     """
@@ -24,7 +54,7 @@ class RequestLogViewSet(viewsets.ReadOnlyModelViewSet):
     """
     queryset = RequestLog.objects.all().order_by('-timestamp')
     serializer_class = RequestLogSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperUser]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = RequestLogFilter
     search_fields = ['path', 'user_agent', 'referer', 'ip_address', 'user_id']
@@ -34,7 +64,10 @@ class RequestLogViewSet(viewsets.ReadOnlyModelViewSet):
     def statistics(self, request):
         """獲取請求統計資料"""
         # 時間範圍過濾
-        days = int(request.query_params.get('days', 7))
+        try:
+            days = _int_param(request, 'days', 7)
+        except _InvalidParam as e:
+            return _bad_request(str(e))
         start_date = timezone.now() - timedelta(days=days)
         
         # 基礎查詢集
@@ -72,8 +105,11 @@ class QueryLogViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=['get'])
     def popular_terms(self, request):
         """獲取熱門搜索詞"""
-        days = int(request.query_params.get('days', 30))
-        limit = int(request.query_params.get('limit', 20))
+        try:
+            days = _int_param(request, 'days', 30)
+            limit = _int_param(request, 'limit', 20, max_value=100)
+        except _InvalidParam as e:
+            return _bad_request(str(e))
         start_date = timezone.now() - timedelta(days=days)
         
         popular_terms = QueryLog.objects.filter(
@@ -98,13 +134,13 @@ class PopularQueryViewSet(viewsets.ReadOnlyModelViewSet):
     ordering_fields = ['frequency', 'click_count', 'last_searched']
 
 
-class IPLimitViewSet(viewsets.ModelViewSet):
+class IPLimitViewSet(viewsets.ReadOnlyModelViewSet):
     """
     API 端點用於管理 IP 限制
     """
     queryset = IPLimit.objects.all().order_by('-last_request')
     serializer_class = IPLimitSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperUser]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['is_blocked']
     ordering_fields = ['last_request', 'request_count', 'total_request_count']
@@ -114,12 +150,19 @@ class IPLimitViewSet(viewsets.ModelViewSet):
         """封鎖指定 IP"""
         ip_limit = self.get_object()
         reason = request.data.get('reason', '手動封鎖')
-        hours = int(request.data.get('hours', 24))
+        try:
+            hours = int(request.data.get('hours', 24))
+        except (TypeError, ValueError):
+            return _bad_request('hours 必須為整數')
+        if not 1 <= hours <= 8760:
+            return _bad_request('hours 必須介於 1 到 8760')
         
         ip_limit.is_blocked = True
         ip_limit.block_reason = reason
         ip_limit.block_until = timezone.now() + timedelta(hours=hours)
         ip_limit.save()
+        logger.warning('IP 封鎖: actor=%s ip_limit=%s hours=%s reason=%s',
+                       request.user.pk, ip_limit.pk, hours, reason)
         
         return Response({'status': 'success', 'message': f'IP已被封鎖 {hours} 小時'})
     
@@ -131,6 +174,7 @@ class IPLimitViewSet(viewsets.ModelViewSet):
         ip_limit.is_blocked = False
         ip_limit.block_until = None
         ip_limit.save()
+        logger.warning('IP 解除封鎖: actor=%s ip_limit=%s', request.user.pk, ip_limit.pk)
         
         return Response({'status': 'success', 'message': 'IP封鎖已解除'})
 
@@ -141,20 +185,22 @@ class CRUDLogViewSet(viewsets.ReadOnlyModelViewSet):
     """
     queryset = CRUDLog.objects.all().order_by('-timestamp')
     serializer_class = CRUDLogSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperUser]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = CRUDLogFilter
     search_fields = ['model_name', 'app_name', 'object_id']
     ordering_fields = ['timestamp', 'action_type']
 
 
-class ErrorLogViewSet(viewsets.ModelViewSet):
+class ErrorLogViewSet(mixins.ListModelMixin,
+                      mixins.RetrieveModelMixin,
+                      viewsets.GenericViewSet):
     """
     API 端點用於管理錯誤日誌
     """
     queryset = ErrorLog.objects.all().order_by('-timestamp')
     serializer_class = ErrorLogSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsSuperUser]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = ErrorLogFilter
     search_fields = ['message', 'traceback']
@@ -186,7 +232,10 @@ class PerformanceMetricViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=['get'])
     def statistics(self, request):
         """獲取性能統計資料"""
-        days = int(request.query_params.get('days', 7))
+        try:
+            days = _int_param(request, 'days', 7)
+        except _InvalidParam as e:
+            return _bad_request(str(e))
         start_date = timezone.now() - timedelta(days=days)
         
         # 基礎查詢集

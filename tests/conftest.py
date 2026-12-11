@@ -117,6 +117,14 @@ def _synchronous_background_work(monkeypatch):
         "submit",
         lambda fn, *a, **kw: None,
     )
+    # AuthLog 同理：背景執行緒寫入 in-memory SQLite 會鎖表。
+    import apps.record.func as record_func
+
+    monkeypatch.setattr(
+        record_func._auth_log_executor,
+        "submit",
+        lambda fn, *a, **kw: None,
+    )
     yield
 
 
