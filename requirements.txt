@@ -18,7 +18,7 @@ asgiref==3.13.0
 attrs==26.1.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
-Django==5.2.20
+Django==6.1.4
 django-cors-headers==4.9.0
 django-filter==26.2
 django-redis==7.0.0
@@ -28,10 +28,10 @@ drf-yasg==1.21.18
 et_xmlfile==2.0.0
 frozenlist==1.8.0
 geoip2==5.4.0
-gunicorn==26.2.0
-idna==3.21
+gunicorn==27.0.1
+idna==3.22
 importlib_resources==7.1.0
-inflection==0.5.1
+inflection==0.6.1
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 maxminddb==3.3.0
@@ -39,11 +39,11 @@ multidict==7.2.1
 mysqlclient==2.3.2
 numpy==2.5.5
 openpyxl==3.1.5
-pandas==2.3.3
+pandas==3.1.2
 pillow==13.0.0
 propcache==0.5.4
 PyJWT==2.15.1
-python-dateutil==3.0.0
+python-dateutil==4.0.0
 python-dotenv==1.2.4
 python-json-logger==4.2.0
 pytz==2026.6
@@ -51,7 +51,7 @@ PyYAML==6.0.4
 redis==8.2.0
 referencing==0.37.0
 requests==2.34.2
-resend==2.56.3
+resend==2.57.1
 rpds-py==2026.9.1
 six==1.17.0
 sqlparse==0.6.1
