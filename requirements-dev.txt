@@ -10,7 +10,7 @@ pytest-django==4.14.0
 pytest-cov==7.1.0
 # 每次以隨機順序執行，暴露「測試之間互相依賴」的隱性 bug。
 # 需要重現某次失敗順序時：pytest -p no:randomly 或 pytest -p randomly --randomly-seed=<seed>
-pytest-randomly==4.1.0
+pytest-randomly==5.1.0
 
 # ── 測試資料 ──
 factory-boy==3.3.3
